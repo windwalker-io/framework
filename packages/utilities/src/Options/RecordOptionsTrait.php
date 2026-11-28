@@ -6,6 +6,7 @@ namespace Windwalker\Utilities\Options;
 
 use Windwalker\Utilities\Arr;
 use Windwalker\Utilities\Classes\TraitHelper;
+use Windwalker\Utilities\Reflection\ReflectAccessor;
 use Windwalker\Utilities\StrNormalize;
 use Windwalker\Utilities\TypeCast;
 
@@ -67,6 +68,10 @@ trait RecordOptionsTrait
 
         foreach ($values as $key => $value) {
             $key = $this->normalizeKey($key);
+
+            if (!ReflectAccessor::isWritable($this, $key)) {
+                continue;
+            }
 
             if (
                 $recursive

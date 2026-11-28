@@ -320,4 +320,25 @@ class ReflectAccessor
 
         return $attrs;
     }
+
+    public static function isWritable(string|object $object, string $propertyName): bool
+    {
+        static $props = [];
+        $className = is_object($object) ? $object::class : $object;
+
+        $property = $props[$className][$propertyName] ??= new ReflectionProperty($className, $propertyName);
+
+        if (PHP_VERSION_ID >= 80600) {
+            return $property->isWritable(null);
+        }
+
+        return $property->isPublic()
+            && !$property->isReadOnly()
+            && !$property->isPrivateSet()
+            && !$property->isProtectedSet()
+            && (
+                !$property->isVirtual()
+                || $property->hasHook(\PropertyHookType::Set)
+            );
+    }
 }
