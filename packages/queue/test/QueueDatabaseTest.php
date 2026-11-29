@@ -218,13 +218,13 @@ class QueueDatabaseTest extends TestCase
 
         $message = $this->instance->pop('defer-channel');
 
-        self::assertSame(1, $message->getDeferTimes());
+        self::assertSame(1, $message->deferTimes);
         self::assertSame(1, $message->getAttempts());
 
         $this->instance->defer($message, 0);
         $message = $this->instance->pop('defer-channel');
 
-        self::assertSame(2, $message->getDeferTimes());
+        self::assertSame(2, $message->deferTimes);
         self::assertSame(1, $message->getAttempts());
 
         self::$db->delete('queue_jobs')->where('channel', 'defer-channel')->execute();

@@ -69,7 +69,7 @@ class QueueMessageTest extends TestCase
 
         self::assertSame(3, $message->totalDequeues);
 
-        $message->setDeferTimes(2);
+        $message->deferTimes = 2;
 
         self::assertSame(5, $message->totalDequeues);
     }

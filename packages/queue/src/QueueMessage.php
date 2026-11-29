@@ -86,11 +86,19 @@ class QueueMessage implements JsonSerializable
     }
 
     /**
+     * How many times this message has been deferred (not counted as attempts). Stored in the body.
+     */
+    public int $deferTimes {
+        get => (int) ($this->body['deferTimes'] ?? 0);
+        set => $this->body['deferTimes'] = max(0, $value);
+    }
+
+    /**
      * Total number of times this message has been dequeued (popped from the queue), counting both real
-     * attempts ({@see $attempts}) and non-failure defers ({@see getDeferTimes()}).
+     * attempts ({@see $attempts}) and non-failure defers ({@see $deferTimes}).
      */
     public int $totalDequeues {
-        get => $this->attempts + $this->getDeferTimes();
+        get => $this->attempts + $this->deferTimes;
     }
 
     public ?string $serializedJob {
@@ -344,21 +352,6 @@ class QueueMessage implements JsonSerializable
     public function setName(string $name): static
     {
         $this->body['name'] = $name;
-
-        return $this;
-    }
-
-    /**
-     * How many times this message has been deferred (not counted as attempts). Stored in the body.
-     */
-    public function getDeferTimes(): int
-    {
-        return (int) ($this->body['deferTimes'] ?? 0);
-    }
-
-    public function setDeferTimes(int $deferTimes): static
-    {
-        $this->body['deferTimes'] = max(0, $deferTimes);
 
         return $this;
     }

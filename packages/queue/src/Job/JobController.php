@@ -37,7 +37,7 @@ class JobController
     }
 
     public int $deferTimes {
-        get => $this->message->getDeferTimes();
+        get => $this->message->deferTimes;
     }
 
     public string|int $id {

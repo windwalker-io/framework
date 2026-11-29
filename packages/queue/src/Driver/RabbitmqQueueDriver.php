@@ -146,7 +146,7 @@ class RabbitmqQueueDriver implements QueueDriverInterface
     public function defer(QueueMessage $message): static
     {
         $copy = clone $message;
-        $copy->setDeferTimes($message->getDeferTimes() + 1);
+        $copy->deferTimes = $message->deferTimes + 1;
 
         $this->publish($copy, (string) $message->getId(), max(0, $message->getAttempts() - 1));
 

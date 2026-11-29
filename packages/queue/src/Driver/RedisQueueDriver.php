@@ -149,7 +149,7 @@ class RedisQueueDriver implements QueueDriverInterface
     public function defer(QueueMessage $message): static
     {
         $copy = clone $message;
-        $copy->setDeferTimes($message->getDeferTimes() + 1);
+        $copy->deferTimes = $message->deferTimes + 1;
 
         $envelope = $this->encodeEnvelope(
             (string) $message->getId(),
