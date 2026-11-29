@@ -326,6 +326,14 @@ class ReflectAccessor
         static $props = [];
         $className = is_object($object) ? $object::class : $object;
 
+        if (!property_exists($className, $propertyName)) {
+            return is_object($object)
+                && (
+                    $object instanceof \stdClass
+                    || new ReflectionClass($object)->getAttributes(\AllowDynamicProperties::class) !== []
+                );
+        }
+
         $property = $props[$className][$propertyName] ??= new ReflectionProperty($className, $propertyName);
 
         if (PHP_VERSION_ID >= 80600) {
