@@ -10,9 +10,9 @@ use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Windwalker\Session\Bridge\PhpBridge;
 use RuntimeException;
 use Windwalker\Data\Format\JsonFormat;
+use Windwalker\Session\Bridge\PhpBridge;
 use Windwalker\Session\Handler\ArrayHandler;
 use Windwalker\Session\Handler\FilesystemHandler;
 use Windwalker\Session\Handler\HandlerInterface;
@@ -36,7 +36,7 @@ class PhpBridgeTest extends TestCase
     {
         self::assertEquals(
             PHP_SESSION_NONE,
-            $this->instance->getStatus()
+            $this->instance->getStatus(),
         );
 
         $this->instance->setId(static::$sess1);
@@ -45,7 +45,7 @@ class PhpBridgeTest extends TestCase
 
         self::assertEquals(
             PHP_SESSION_ACTIVE,
-            $this->instance->getStatus()
+            $this->instance->getStatus(),
         );
 
         $data = &$this->instance->getStorage();
@@ -56,19 +56,19 @@ class PhpBridgeTest extends TestCase
                 'flower' => 'Sakura',
                 'animal' => 'Cat',
             ],
-            $data
+            $data,
         );
 
         $this->instance->writeClose();
 
         self::assertEquals(
             PHP_SESSION_NONE,
-            $this->instance->getStatus()
+            $this->instance->getStatus(),
         );
 
         self::assertEquals(
             [],
-            $data
+            $data,
         );
 
         $this->instance->setId(static::$sess2);
@@ -80,7 +80,7 @@ class PhpBridgeTest extends TestCase
                 'flower' => 'Rose',
                 'tree' => 'Oak',
             ],
-            $data
+            $data,
         );
 
         $data['animal'] = 'Bird';
@@ -102,7 +102,7 @@ class PhpBridgeTest extends TestCase
 
         self::assertEquals(
             [],
-            $data
+            $data,
         );
 
         $data['foo'] = 'Bar';
@@ -113,7 +113,7 @@ class PhpBridgeTest extends TestCase
 
         self::assertEquals(
             'a:1:{s:3:"foo";s:3:"Bar";}',
-            file_get_contents('vfs://root/tmp/sess_' . $id)
+            file_get_contents('vfs://root/tmp/sess_' . $id),
         );
     }
 
@@ -123,7 +123,7 @@ class PhpBridgeTest extends TestCase
         $this->createInstance(
             [
                 PhpBridge::OPTION_WITH_SUPER_GLOBAL => true,
-            ]
+            ],
         );
 
         $this->instance->setId(static::$sess1);
@@ -134,14 +134,14 @@ class PhpBridgeTest extends TestCase
                 'flower' => 'Sakura',
                 'animal' => 'Cat',
             ],
-            $_SESSION
+            $_SESSION,
         );
 
         $_SESSION['hello'] = 'World';
 
         self::assertEquals(
             'World',
-            $this->instance->getStorage()['hello']
+            $this->instance->getStorage()['hello'],
         );
     }
 
@@ -154,10 +154,12 @@ class PhpBridgeTest extends TestCase
         $this->instance->setSessionName('WW_SESS');
 
         $handler = Mockery::mock(HandlerInterface::class);
-        $handler->shouldReceive('open')
+        $handler
+            ->shouldReceive('open')
             ->once()
             ->withArgs(fn($savePath, $name) => $name === 'WW_SESS');
-        $handler->shouldReceive('write')
+        $handler
+            ->shouldReceive('write')
             ->once()
             ->andReturnTrue();
         $handler->shouldIgnoreMissing();
@@ -175,7 +177,7 @@ class PhpBridgeTest extends TestCase
         $this->createInstance(
             [
                 'use_strict_mode' => true,
-            ]
+            ],
         );
 
         $this->instance->setId(static::$sess1);
@@ -186,7 +188,7 @@ class PhpBridgeTest extends TestCase
 
         self::assertNotEquals(
             static::$sess1,
-            $this->instance->getId()
+            $this->instance->getId(),
         );
     }
 
@@ -217,7 +219,7 @@ class PhpBridgeTest extends TestCase
             [
                 'gc_probability' => 0,
                 'gc_divisor' => 1000,
-            ]
+            ],
         );
 
         self::assertFalse($this->instance->gcEnabled());
@@ -275,7 +277,7 @@ class PhpBridgeTest extends TestCase
 
         self::assertEquals(
             [],
-            $data
+            $data,
         );
     }
 
@@ -285,7 +287,7 @@ class PhpBridgeTest extends TestCase
         $this->createInstance(
             [
                 PhpBridge::OPTION_WITH_SUPER_GLOBAL => true,
-            ]
+            ],
         );
 
         $this->instance->setId(static::$sess1);
@@ -305,7 +307,7 @@ class PhpBridgeTest extends TestCase
         $this->createInstance(
             [
                 PhpBridge::OPTION_WITH_SUPER_GLOBAL => true,
-            ]
+            ],
         );
 
         $this->instance->setId(static::$sess1);
@@ -400,14 +402,14 @@ class PhpBridgeTest extends TestCase
                 'animal' => 'Cat',
                 'tree' => 'Palm',
             ],
-            $data
+            $data,
         );
 
         $this->instance->writeClose();
 
         self::assertNotEquals(
             $newId,
-            static::$sess1
+            static::$sess1,
         );
 
         self::assertEquals(
@@ -416,7 +418,7 @@ class PhpBridgeTest extends TestCase
                 'animal' => 'Cat',
                 'tree' => 'Palm',
             ],
-            unserialize(file_get_contents('vfs://root/tmp/sess_' . static::$sess1))
+            unserialize(file_get_contents('vfs://root/tmp/sess_' . static::$sess1)),
         );
     }
 
@@ -444,14 +446,14 @@ class PhpBridgeTest extends TestCase
                 'animal' => 'Cat',
                 'tree' => 'Palm',
             ],
-            $data
+            $data,
         );
 
         $this->instance->writeClose();
 
         self::assertNotEquals(
             $newId,
-            static::$sess1
+            static::$sess1,
         );
 
         self::assertFileDoesNotExist('vfs://root/tmp/sess_' . static::$sess1);
@@ -473,7 +475,7 @@ class PhpBridgeTest extends TestCase
 
         self::assertEquals(
             [],
-            $data
+            $data,
         );
 
         self::assertFileDoesNotExist('vfs://root/tmp/sess_' . static::$sess1);
@@ -521,7 +523,7 @@ class PhpBridgeTest extends TestCase
             $bridge->setId('missing-id');
 
             set_error_handler(
-                static fn(int $no, string $str) => throw new \ErrorException($str, 0, $no)
+                static fn(int $no, string $str) => throw new \ErrorException($str, 0, $no),
             );
 
             try {
@@ -567,7 +569,7 @@ class PhpBridgeTest extends TestCase
     {
         $this->instance = new PhpBridge(
             $options,
-            new FilesystemHandler(static::getSessionPath())
+            new FilesystemHandler(static::getSessionPath()),
         );
     }
 

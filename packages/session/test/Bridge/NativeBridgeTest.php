@@ -129,6 +129,9 @@ class NativeBridgeTest extends TestCase
 
         $_COOKIE['PHPSESSID'] = 'windwalkersessions';
 
+        // PHP 8.6 may enable strict mode by default, which rejects unknown ids
+        ini_set('session.use_strict_mode', '0');
+
         $this->instance->start();
 
         $_SESSION['framework'] = 'Windwalker';
@@ -154,6 +157,8 @@ class NativeBridgeTest extends TestCase
         $name = 'WINDWALKER_SESSID';
 
         $_COOKIE[$name] = 'windwalkersessions';
+
+        ini_set('session.use_strict_mode', '0');
 
         $this->instance->setSessionName($name);
         $this->instance->start();

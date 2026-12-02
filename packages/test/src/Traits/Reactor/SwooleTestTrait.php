@@ -31,7 +31,7 @@ trait SwooleTestTrait
 
     public static function skipIfSwooleNotInstalled(): void
     {
-        if (!Env::get('SWOOLE_ENABLED')) {
+        if (!Env::get('SWOOLE_ENABLED') || !extension_loaded('swoole')) {
             self::markTestSkipped('Swoole havn\'t installed');
         }
 
