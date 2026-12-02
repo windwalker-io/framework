@@ -512,6 +512,30 @@ class PhpBridgeTest extends TestCase
     }
 
     #[Test]
+    public function startWithEmptyPayloadReturnsEmptyStorageWithoutWarning(): void
+    {
+        $handler = new ArrayHandler();
+
+        foreach ([null, new JsonFormat()] as $serializer) {
+            $bridge = new PhpBridge([], $handler, $serializer);
+            $bridge->setId('missing-id');
+
+            set_error_handler(
+                static fn(int $no, string $str) => throw new \ErrorException($str, 0, $no)
+            );
+
+            try {
+                $bridge->start();
+            } finally {
+                restore_error_handler();
+            }
+
+            self::assertSame([], $bridge->getStorage());
+            $bridge->close();
+        }
+    }
+
+    #[Test]
     public function setSerializerThrowsWhenSessionIsActive(): void
     {
         $bridge = new PhpBridge([], new ArrayHandler());

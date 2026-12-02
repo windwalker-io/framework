@@ -402,6 +402,10 @@ class PhpBridge implements BridgeInterface
 
     protected function decodeData(string $dataString): array
     {
+        if ($dataString === '') {
+            return [];
+        }
+
         if (!$this->serializer) {
             return (array) (unserialize($dataString) ?: []);
         }
