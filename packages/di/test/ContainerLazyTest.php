@@ -430,6 +430,19 @@ class ContainerLazyTest extends TestCase
         );
     }
 
+    #[Test]
+    public function skipsLazyWhenParentTypeAliasesSharedSubclassInstance(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: true, lazy: true));
+        $child = new LazyParentChild();
+        $container->share(LazyParentChild::class, $child);
+        $container->alias(LazyParentBase::class, LazyParentChild::class);
+
+        $consumer = $container->newInstance(LazyParentConsumer::class);
+
+        self::assertSame($child, $consumer->base);
+    }
+
     protected static function assertIsLazyProxy(object $obj, string $message = ''): void
     {
         self::assertTrue(
@@ -456,4 +469,13 @@ class ContainerLazyTest extends TestCase
 class AttributedLazyService
 {
     public string $value = 'ready';
+}
+
+class LazyParentBase {}
+
+class LazyParentChild extends LazyParentBase {}
+
+class LazyParentConsumer
+{
+    public function __construct(public LazyParentBase $base) {}
 }

@@ -440,6 +440,7 @@ class DependencyResolver
                 static::isProxyable($ref)
                 && ($this->canLazy($ref, $options) || $this->canLazy($param, $options))
                 && (!$param->allowsNull() || $this->container->has($dependencyClassName))
+                && !$this->isCachedSubclassInstance($dependencyClassName, $ref)
             ) {
                 $depObject = $ref->newLazyProxy(
                     function () use ($create, $ref) {
@@ -708,6 +709,18 @@ class DependencyResolver
                 ),
             );
         }
+    }
+
+    /**
+     * A proxy of the declared class can't wrap a cached instance of a different (sub)class.
+     */
+    protected function isCachedSubclassInstance(string $id, ReflectionClass $ref): bool
+    {
+        if (!$this->container->hasCached($id)) {
+            return false;
+        }
+
+        return $this->container->get($id)::class !== $ref->getName();
     }
 
     /**
