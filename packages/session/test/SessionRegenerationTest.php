@@ -88,6 +88,8 @@ class SessionRegenerationTest extends TestCase
     #[Test]
     public function forkPreservesSourceSessionAndCopiesData(): void
     {
+        ini_set('session.use_strict_mode', '0');
+
         $handler = new ArrayHandler();
         $bridge = new PhpBridge(['gc_probability' => 0], $handler);
         $session = new Session(['auto_commit' => false], $bridge, ArrayCookies::create());

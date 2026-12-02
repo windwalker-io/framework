@@ -724,6 +724,9 @@ class SessionTest extends TestCase
     {
         $this->instance = null;
 
+        // PHP 8.6 enables strict mode by default, which rejects ids unknown to the handler
+        ini_set('session.use_strict_mode', '0');
+
         $this->prepareVfs();
     }
 

@@ -60,9 +60,7 @@ abstract class AbstractHandlerTestCase extends TestCase
     {
         $session = $this->createSession(
             [
-                'ini' => [
-                    'use_strict_mode' => false,
-                ],
+                'use_strict_mode' => false,
             ]
         );
 

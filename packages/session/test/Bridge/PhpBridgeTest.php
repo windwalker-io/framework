@@ -561,6 +561,8 @@ class PhpBridgeTest extends TestCase
     #[Before]
     protected function prepareBridgeAndVfs(): void
     {
+        ini_set('session.use_strict_mode', '0');
+
         $this->createInstance();
         $this->prepareVfs();
     }
