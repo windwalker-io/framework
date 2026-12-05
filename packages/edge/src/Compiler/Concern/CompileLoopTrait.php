@@ -9,6 +9,22 @@ namespace Windwalker\Edge\Compiler\Concern;
  */
 trait CompileLoopTrait
 {
+    protected function compileLoopStart(string $expression, string $extra = ''): string
+    {
+        if (!preg_match('/^\(\s*(.+?)\s+as\s+(.+)\)\s*$/is', trim($expression), $matches)) {
+            return "<?php foreach{$expression}: {$extra} ?>";
+        }
+
+        return '<?php $__currentLoopData = ' . $matches[1] . '; $__edge->addLoop($__currentLoopData); '
+            . "foreach(\$__currentLoopData as {$matches[2]}): "
+            . ($extra ? $extra . ' ' : '') . '$__edge->incrementLoopIndices(); $loop = $__edge->getLastLoop(); ?>';
+    }
+
+    protected function loopEnd(): string
+    {
+        return '$__edge->popLoop(); $loop = $__edge->getLastLoop();';
+    }
+
     /**
      * Compile the for statements into valid PHP.
      *
@@ -30,7 +46,7 @@ trait CompileLoopTrait
      */
     protected function compileForeach(string $expression): string
     {
-        return "<?php foreach{$expression}: ?>";
+        return $this->compileLoopStart($expression);
     }
 
     /**
@@ -68,7 +84,7 @@ trait CompileLoopTrait
     {
         $empty = '$__empty_' . ++$this->forelseCounter;
 
-        return "<?php {$empty} = true; foreach{$expression}: {$empty} = false; ?>";
+        return "<?php {$empty} = true; ?>" . $this->compileLoopStart($expression, "{$empty} = false;");
     }
 
     /**
@@ -82,7 +98,7 @@ trait CompileLoopTrait
     {
         $empty = '$__empty_' . $this->forelseCounter--;
 
-        return "<?php endforeach; if ({$empty}): ?>";
+        return "<?php endforeach; {$this->loopEnd()} if ({$empty}): ?>";
     }
 
     /**
@@ -130,7 +146,7 @@ trait CompileLoopTrait
      */
     protected function compileEndforeach(string $expression): string
     {
-        return '<?php endforeach ?>';
+        return "<?php endforeach; {$this->loopEnd()} ?>";
     }
 
     /**

@@ -16,6 +16,7 @@ use Windwalker\Edge\Component\DynamicComponent;
 use Windwalker\Edge\Concern\ManageComponentTrait;
 use Windwalker\Edge\Concern\ManageEventTrait;
 use Windwalker\Edge\Concern\ManageLayoutTrait;
+use Windwalker\Edge\Concern\ManageLoopTrait;
 use Windwalker\Edge\Concern\ManageStackTrait;
 use Windwalker\Edge\Exception\EdgeException;
 use Windwalker\Edge\Extension\DirectivesExtensionInterface;
@@ -46,6 +47,7 @@ class Edge
     use ManageComponentTrait;
     use ManageEventTrait;
     use ManageLayoutTrait;
+    use ManageLoopTrait;
     use ManageStackTrait;
     use ObjectBuilderAwareTrait;
     use InstanceCacheTrait;

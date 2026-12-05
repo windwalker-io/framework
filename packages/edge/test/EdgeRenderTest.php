@@ -58,6 +58,27 @@ class EdgeRenderTest extends TestCase
     }
 
     #[Test]
+    public function renderLoopVariable(): void
+    {
+        $template = <<<'EDGE'
+        @foreach(['a', 'b', 'c'] as $v){{ $loop->iteration }}{{ $loop->index }}{{ $loop->remaining }}{{ $loop->count }}{{ $loop->first ? 'F' : '' }}{{ $loop->last ? 'L' : '' }}{{ $loop->odd ? 'O' : 'E' }},@endforeach
+        @foreach([1, 2] as $x) @foreach([1] as $y) {{ $loop->depth }}{{ $loop->parent->iteration }}{{ $loop->parent->depth }};
+        @endforeach
+        @endforeach
+        @forelse([1] as $z){{ $loop->first ? 'first' : '' }}@empty none @endforelse
+        @forelse([] as $z) x @empty none @endforelse
+        {{ isset($loop) ? 'set' : 'unset' }}
+        EDGE;
+
+        $result = $this->instance->render($template);
+
+        self::assertSame(
+            '1023FO,2113E,3203LO, 211; 221; first none unset',
+            preg_replace('/\s+/', ' ', trim($result))
+        );
+    }
+
+    #[Test]
     public function renderEchoAndHtmlHelpers(): void
     {
         $template = <<<'EDGE'

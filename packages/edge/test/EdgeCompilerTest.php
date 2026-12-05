@@ -55,12 +55,14 @@ class EdgeCompilerTest extends TestCase
             ],
             'foreach' => [
                 '@foreach($a as $b)x @endforeach',
-                '<?php foreach($a as $b): ?>x <?php endforeach ?>',
+                '<?php $__currentLoopData = $a; $__edge->addLoop($__currentLoopData); foreach($__currentLoopData as $b): '
+                . '$__edge->incrementLoopIndices(); $loop = $__edge->getLastLoop(); ?>' . 'x <?php endforeach; $__edge->popLoop(); $loop = $__edge->getLastLoop(); ?>',
             ],
             'forelse' => [
                 '@forelse($a as $b)x @empty none @endforelse',
-                '<?php $__empty_1 = true; foreach($a as $b): $__empty_1 = false; ?>x '
-                . '<?php endforeach; if ($__empty_1): ?> none <?php endif ?>',
+                '<?php $__empty_1 = true; ?><?php $__currentLoopData = $a; $__edge->addLoop($__currentLoopData); '
+                . 'foreach($__currentLoopData as $b): $__empty_1 = false; $__edge->incrementLoopIndices(); $loop = $__edge->getLastLoop(); ?>' . 'x '
+                . '<?php endforeach; $__edge->popLoop(); $loop = $__edge->getLastLoop(); if ($__empty_1): ?> none <?php endif ?>',
             ],
             'while' => [
                 '@while($a)x @endwhile',
@@ -226,8 +228,8 @@ class EdgeCompilerTest extends TestCase
             '@forelse($a as $b) @forelse($b as $c) @empty @endforelse @empty @endforelse'
         );
 
-        self::assertStringContainsString('$__empty_1 = true; foreach($a as $b)', $result);
-        self::assertStringContainsString('$__empty_2 = true; foreach($b as $c)', $result);
+        self::assertStringContainsString('$__empty_1 = true; ?><?php $__currentLoopData = $a;', $result);
+        self::assertStringContainsString('$__empty_2 = true; ?><?php $__currentLoopData = $b;', $result);
         self::assertSame(
             2,
             substr_count($result, 'if ($__empty_')
