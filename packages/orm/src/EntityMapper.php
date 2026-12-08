@@ -1008,6 +1008,21 @@ class EntityMapper implements EventAwareInterface
                 $options->forUpdate = $options->transaction;
 
                 if ($found = $this->findOne($conditions, options: $options)) {
+                    // Conditions may be non-key fields, restore the original keys so empty keys won't be written back
+                    $foundData = $this->extract($found);
+                    $keyData = [];
+
+                    foreach ($this->getKeys() as $key) {
+                        if (empty($data[$key]) && isset($foundData[$key])) {
+                            $keyData[$key] = $foundData[$key];
+                        }
+                    }
+
+                    if ($keyData !== []) {
+                        $data = array_merge($data, $keyData);
+                        $item = is_array($item) ? array_merge($item, $keyData) : $this->hydrate($keyData, $item);
+                    }
+
                     $this->updateOne($item, $condFields, $options);
 
                     return $this->hydrate(array_filter($data), $found);
