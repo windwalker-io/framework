@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Windwalker\Http\Response;
 
+use Windwalker\Http\HeadersBag;
 use Windwalker\Stream\NullStream;
 
 /**
@@ -21,7 +22,7 @@ class EmptyResponse extends Response
      * @param  int    $status   The status code.
      * @param  array  $headers  The custom headers.
      */
-    public function __construct(int $status = 204, array $headers = [])
+    public function __construct(int $status = 204, array|string|HeadersBag $headers = [])
     {
         parent::__construct(new NullStream(), $status, $headers);
     }

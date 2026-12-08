@@ -8,7 +8,7 @@ use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use ReturnTypeWillChange;
-use Windwalker\Http\Helper\HeaderHelper;
+use Windwalker\Http\HeadersBag;
 use Windwalker\Http\Helper\ResponseHelper;
 use Windwalker\Http\MessageTrait;
 use Windwalker\Stream\Stream;
@@ -49,7 +49,7 @@ class Response implements ResponseInterface
      *
      * @return  T
      */
-    public static function fromString(string $body, int $status = 200, array $headers = []): static
+    public static function fromString(string $body, int $status = 200, array|string|HeadersBag $headers = []): static
     {
         return new static(Stream::fromString($body), $status, $headers);
     }
@@ -80,7 +80,7 @@ class Response implements ResponseInterface
         return $res;
     }
 
-    public static function readFrom(mixed $body, int $status = 200, array $headers = []): static
+    public static function readFrom(mixed $body, int $status = 200, array|string|HeadersBag $headers = []): static
     {
         return new static(new Stream($body, READ_ONLY_FROM_BEGIN), $status, $headers);
     }
@@ -92,7 +92,7 @@ class Response implements ResponseInterface
      * @param  int    $status   The status code.
      * @param  array  $headers  The custom headers.
      */
-    public function __construct(mixed $body = 'php://memory', int $status = 200, array $headers = [])
+    public function __construct(mixed $body = 'php://memory', int $status = 200, array|string|HeadersBag $headers = [])
     {
         $stream = $body;
 
@@ -100,21 +100,7 @@ class Response implements ResponseInterface
             $stream = new Stream($stream, READ_WRITE_FROM_BEGIN);
         }
 
-        foreach ($headers as $name => $value) {
-            $value = HeaderHelper::allToArray($value);
-
-            if (!HeaderHelper::arrayOnlyContainsString($value)) {
-                throw new InvalidArgumentException('Header values should ony have string.');
-            }
-
-            if (!HeaderHelper::isValidName($name)) {
-                throw new InvalidArgumentException('Invalid header name');
-            }
-
-            $normalized = strtolower($name);
-            $this->headerNames[$normalized] = $name;
-            $this->headers[$name] = $value;
-        }
+        $this->headers = HeadersBag::wrap($headers);
 
         $this->stream = $stream;
         $this->statusCode = $status;

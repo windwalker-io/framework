@@ -38,9 +38,9 @@ class Request extends AbstractRequest
      */
     public function getHeaders(): array
     {
-        $headers = $this->headers;
+        $headers = $this->headers->all();
 
-        if (!$this->hasHeader('host') && ($this->uri && $this->uri->getHost())) {
+        if (!$this->headers->has('host') && ($this->uri && $this->uri->getHost())) {
             $headers['Host'] = [$this->getHostFromUri()];
         }
 
@@ -64,7 +64,7 @@ class Request extends AbstractRequest
      */
     public function getHeader($name): array
     {
-        if (!$this->hasHeader($name)) {
+        if (!$this->headers->has($name)) {
             if (strtolower($name) === 'host' && ($this->uri && $this->uri->getHost())) {
                 return [$this->getHostFromUri()];
             }
@@ -72,9 +72,7 @@ class Request extends AbstractRequest
             return [];
         }
 
-        $name = $this->getHeaderName($name);
-
-        return (array) $this->headers[$name];
+        return $this->headers->get($name);
     }
 
     /**
@@ -88,12 +86,11 @@ class Request extends AbstractRequest
      */
     public function hasHeader($name): bool
     {
-        if (strtolower($name) === 'host' && ($this->uri && $this->uri->getHost())) {
-            $this->headerNames['host'] = $name;
-            $this->headers[$name] = [$this->getHostFromUri()];
+        if (parent::hasHeader($name)) {
+            return true;
         }
 
-        return parent::hasHeader($name);
+        return strtolower($name) === 'host' && ($this->uri && $this->uri->getHost());
     }
 
     /**

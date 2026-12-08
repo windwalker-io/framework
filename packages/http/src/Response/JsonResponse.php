@@ -7,6 +7,7 @@ namespace Windwalker\Http\Response;
 use InvalidArgumentException;
 use JsonException;
 use Psr\Http\Message\StreamInterface;
+use Windwalker\Http\HeadersBag;
 
 /**
  * The HtmlResponse class.
@@ -30,7 +31,7 @@ class JsonResponse extends TextResponse
      * @param  array   $headers  The custom headers.
      * @param  int     $options  Json encode options.
      */
-    public function __construct($json = '', $status = 200, array $headers = [], int $options = 0)
+    public function __construct($json = '', $status = 200, array|string|HeadersBag $headers = [], int $options = 0)
     {
         parent::__construct(
             $this->encode($json, $options),

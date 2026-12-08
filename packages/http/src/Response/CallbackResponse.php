@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Windwalker\Http\Response;
 
+use Windwalker\Http\HeadersBag;
 use Windwalker\Http\Output\OutputInterface;
 
 class CallbackResponse extends Response
@@ -13,8 +14,11 @@ class CallbackResponse extends Response
      */
     public protected(set) mixed $callback = null;
 
-    public function __construct(?callable $callback = null, int $status = 200, array $headers = [])
-    {
+    public function __construct(
+        ?callable $callback = null,
+        int $status = 200,
+        array|string|HeadersBag $headers = [],
+    ) {
         $this->callback = $callback;
 
         parent::__construct(status: $status, headers: $headers);

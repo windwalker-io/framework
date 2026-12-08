@@ -25,17 +25,11 @@ trait MessageTrait
 
     /**
      * The headers value store.
-     *
-     * @var  array
      */
-    protected array $headers = [];
-
-    /**
-     * A header names store to support case-insensitive match.
-     *
-     * @var  array
-     */
-    protected array $headerNames = [];
+    protected HeadersBag $headers {
+        get => $this->headers ??= new HeadersBag();
+        set => $this->headers = $value;
+    }
 
     /**
      * Property stream.
@@ -117,7 +111,7 @@ trait MessageTrait
      */
     public function getHeaders(): array
     {
-        return $this->headers;
+        return $this->headers->all();
     }
 
     /**
@@ -131,7 +125,7 @@ trait MessageTrait
      */
     public function hasHeader(string $name): bool
     {
-        return array_key_exists(strtolower($name), $this->headerNames);
+        return $this->headers->has($name);
     }
 
     /**
@@ -151,13 +145,7 @@ trait MessageTrait
      */
     public function getHeader(string $name): array
     {
-        if (!$this->hasHeader($name)) {
-            return [];
-        }
-
-        $name = $this->getHeaderName($name);
-
-        return (array) $this->headers[$name];
+        return $this->headers->get($name);
     }
 
     /**
@@ -209,9 +197,8 @@ trait MessageTrait
      */
     public function withHeader(string $name, $value): MessageInterface
     {
-        $new = $this->createHeader($name);
-
-        $new = $new->withAddedHeader($name, $value);
+        $new = clone $this;
+        $new->headers->set($name, $value);
 
         return $new;
     }
@@ -236,25 +223,8 @@ trait MessageTrait
     #[\NoDiscard]
     public function withAddedHeader(string $name, $value): MessageInterface
     {
-        $value = HeaderHelper::allToArray($value);
-
-        if (!HeaderHelper::arrayOnlyContainsString($value)) {
-            throw new InvalidArgumentException('Header values should only contain string.');
-        }
-
-        if (!HeaderHelper::isValidName($name)) {
-            throw new InvalidArgumentException('Invalid header name: ' . $name);
-        }
-
         $new = clone $this;
-
-        if (!$this->hasHeader($name)) {
-            $new = $new->createHeader($name);
-        }
-
-        $name = $new->getHeaderName($name);
-
-        $new->headers[$name] = array_merge($new->headers[$name], $value);
+        $new->headers->add($name, $value);
 
         return $new;
     }
@@ -275,16 +245,39 @@ trait MessageTrait
     #[\NoDiscard]
     public function withoutHeader(string $name): MessageInterface
     {
-        if (!$this->hasHeader($name)) {
-            return clone $this;
-        }
+        $new = clone $this;
+        $new->headers->remove($name);
 
-        $normalized = strtolower($name);
-        $original = $this->headerNames[$normalized];
+        return $new;
+    }
+
+    /**
+     * Return an instance with headers from the given bag.
+     *
+     * By default every header in the bag overrides the same-named header (like withHeader()),
+     * other existing headers are kept. With $replace = true all existing headers are replaced.
+     *
+     * @param  HeadersBag|array|string  $headers
+     * @param  bool                     $replace  Fully replace the current headers.
+     *
+     * @return  static
+     */
+    #[\NoDiscard]
+    public function withHeaders(HeadersBag|array|string $headers, bool $replace = false): static
+    {
+        $bag = HeadersBag::wrap($headers);
 
         $new = clone $this;
 
-        unset($new->headers[$original], $new->headerNames[$normalized]);
+        if ($replace) {
+            $new->headers = $bag;
+
+            return $new;
+        }
+
+        foreach ($bag->all() as $name => $values) {
+            $new->headers->set($name, $values, false);
+        }
 
         return $new;
     }
@@ -323,42 +316,8 @@ trait MessageTrait
         return $new;
     }
 
-    /**
-     * createHeader
-     *
-     * @param  string  $name
-     *
-     * @return  static
-     */
-    protected function createHeader(string $name): MessageInterface
+    public function __clone(): void
     {
-        $new = clone $this;
-
-        $normalized = strtolower($name);
-
-        if (isset($new->headerNames[$normalized])) {
-            unset($new->headers[$new->headerNames[$normalized]]);
-        }
-
-        $name = HeaderHelper::normalizeHeaderName($name);
-
-        $new->headerNames[$normalized] = $name;
-        $new->headers[$name] = [];
-
-        return $new;
-    }
-
-    /**
-     * getHeaderName
-     *
-     * @param  string  $name
-     *
-     * @return  string
-     */
-    protected function getHeaderName(string $name): string
-    {
-        $normalized = strtolower($name);
-
-        return $this->headerNames[$normalized];
+        $this->headers = clone $this->headers;
     }
 }

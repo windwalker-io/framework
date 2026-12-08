@@ -9,7 +9,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UriInterface;
 use ReturnTypeWillChange;
-use Windwalker\Http\Helper\HeaderHelper;
+use Windwalker\Http\HeadersBag;
 use Windwalker\Http\MessageTrait;
 use Windwalker\Stream\Stream;
 use Windwalker\Uri\Uri;
@@ -74,7 +74,7 @@ abstract class AbstractRequest implements RequestInterface
         StreamInterface|UriInterface|string|null $uri = null,
         ?string $method = null,
         mixed $body = 'php://memory',
-        array $headers = [],
+        array|string|HeadersBag $headers = [],
     ) {
         if (!$body instanceof StreamInterface) {
             $body = new Stream($body, READ_WRITE_RESET);
@@ -84,21 +84,7 @@ abstract class AbstractRequest implements RequestInterface
             $uri = new Uri((string) $uri);
         }
 
-        foreach ($headers as $name => $value) {
-            $value = HeaderHelper::allToArray($value);
-
-            if (!HeaderHelper::arrayOnlyContainsString($value)) {
-                throw new InvalidArgumentException('Header values should ony have string.');
-            }
-
-            if (!HeaderHelper::isValidName($name)) {
-                throw new InvalidArgumentException('Invalid header name');
-            }
-
-            $normalized = strtolower($name);
-            $this->headerNames[$normalized] = $name;
-            $this->headers[$name] = $value;
-        }
+        $this->headers = HeadersBag::wrap($headers);
 
         $this->stream = $body;
         $this->method = $this->validateMethod($method);
@@ -283,8 +269,7 @@ abstract class AbstractRequest implements RequestInterface
             $host .= ':' . $uri->getPort();
         }
 
-        $new->headerNames['host'] = 'Host';
-        $new->headers['Host'] = [$host];
+        $new->headers->set('Host', $host, false);
 
         return $new;
     }

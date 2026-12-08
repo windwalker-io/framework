@@ -6,6 +6,7 @@ namespace Windwalker\Http\Response;
 
 use Psr\Http\Message\StreamInterface;
 use Stringable;
+use Windwalker\Http\HeadersBag;
 use Windwalker\Stream\NullStream;
 use Windwalker\Stream\Stream;
 
@@ -23,10 +24,15 @@ class RedirectResponse extends Response
      * @param  int                     $status   The status code.
      * @param  array                   $headers  The custom headers.
      */
-    public function __construct(string|Stringable|null $uri = null, int $status = 303, array $headers = [])
-    {
+    public function __construct(
+        string|Stringable|null $uri = null,
+        int $status = 303,
+        array|string|HeadersBag $headers = [],
+    ) {
+        $headers = HeadersBag::wrap($headers);
+
         if ($uri !== null) {
-            $headers['location'] = [$this->sanitizeLocation((string) $uri)];
+            $headers->set('location', $this->sanitizeLocation((string) $uri), false);
         }
 
         parent::__construct(new NullStream(), $status, $headers);

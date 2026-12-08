@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 use Psr\Http\Message\UriInterface;
+use Windwalker\Http\HeadersBag;
 use Windwalker\Http\Helper\ServerHelper;
 use Windwalker\Http\SafeJson;
 use Windwalker\Stream\PhpInputStream;
@@ -101,7 +102,7 @@ class ServerRequest extends AbstractRequest implements ServerRequestInterface
         StreamInterface|UriInterface|string|null $uri = null,
         ?string $method = null,
         mixed $body = 'php://input',
-        array $headers = [],
+        array|string|HeadersBag $headers = [],
         array $cookies = [],
         array $queryParams = [],
         SafeJson|array|null $parsedBody = null,

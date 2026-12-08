@@ -6,6 +6,7 @@ namespace Windwalker\Http\Response;
 
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
+use Windwalker\Http\HeadersBag;
 
 /**
  * An response object contains content-type handler.
@@ -28,7 +29,7 @@ abstract class AbstractContentTypeResponse extends Response
      * @param  int     $status   The status code.
      * @param  array   $headers  The custom headers.
      */
-    public function __construct($body = '', $status = 200, array $headers = [])
+    public function __construct($body = '', $status = 200, array|string|HeadersBag $headers = [])
     {
         parent::__construct(
             $this->handleBody($body),
@@ -87,12 +88,12 @@ abstract class AbstractContentTypeResponse extends Response
      *
      * @return  array
      */
-    protected function addContentTypeToHeader(array $headers, string $contentType): array
+    protected function addContentTypeToHeader(array|string|HeadersBag $headers, string $contentType): HeadersBag
     {
-        $keys = array_change_key_case(array_keys($headers), CASE_LOWER);
+        $headers = HeadersBag::wrap($headers);
 
-        if (!isset($keys['content-type'])) {
-            $headers['content-type'] = [$contentType];
+        if (!$headers->has('content-type')) {
+            $headers->set('content-type', $contentType, false);
         }
 
         return $headers;

@@ -10,6 +10,7 @@ use DOMImplementation;
 use InvalidArgumentException;
 use RuntimeException;
 use SimpleXMLElement;
+use Windwalker\Http\HeadersBag;
 
 /**
  * The XmlResponse class.
@@ -32,7 +33,7 @@ class XmlResponse extends TextResponse
      * @param  int     $status   The status code.
      * @param  array   $headers  The custom headers.
      */
-    public function __construct($xml = '', $status = 200, array $headers = [])
+    public function __construct($xml = '', $status = 200, array|string|HeadersBag $headers = [])
     {
         parent::__construct(
             $this->toString($xml),

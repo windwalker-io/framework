@@ -6,6 +6,7 @@ namespace Windwalker\Http\Response;
 
 use InvalidArgumentException;
 use Psr\Http\Message\StreamInterface;
+use Windwalker\Http\HeadersBag;
 use Windwalker\Http\Helper\HeaderHelper;
 use Windwalker\Stream\Stream;
 
@@ -28,16 +29,29 @@ class AttachmentResponse extends Response
      * @param  int    $status   The status code.
      * @param  array  $headers  The custom headers.
      */
-    public function __construct(mixed $body = 'php://temp', int $status = 200, array $headers = [])
-    {
+    public function __construct(
+        mixed $body = 'php://temp',
+        int $status = 200,
+        array|string|HeadersBag $headers = [],
+    ) {
         if (!$body instanceof StreamInterface) {
             $body = $this->createStream($body);
         }
 
-        $headers['Content-Type'] ??= 'application/octet-stream';
-        $headers['Cache-Control'] ??= 'no-store, no-cache, must-revalidate';
-        $headers['Content-Transfer-Encoding'] ??= 'binary';
-        $headers['Content-Encoding'] ??= 'none';
+        $headers = HeadersBag::wrap($headers);
+
+        foreach (
+            [
+                'Content-Type' => 'application/octet-stream',
+                'Cache-Control' => 'no-store, no-cache, must-revalidate',
+                'Content-Transfer-Encoding' => 'binary',
+                'Content-Encoding' => 'none',
+            ] as $name => $value
+        ) {
+            if (!$headers->has($name)) {
+                $headers->set($name, $value, false);
+            }
+        }
 
         parent::__construct($body, $status, $headers);
     }
