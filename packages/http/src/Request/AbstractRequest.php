@@ -269,7 +269,7 @@ abstract class AbstractRequest implements RequestInterface
             $host .= ':' . $uri->getPort();
         }
 
-        $new->headers->set('Host', $host, false);
+        $new->headers = $new->headers->withHeader('Host', $host, false);
 
         return $new;
     }

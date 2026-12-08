@@ -93,7 +93,7 @@ abstract class AbstractContentTypeResponse extends Response
         $headers = HeadersBag::wrap($headers);
 
         if (!$headers->has('content-type')) {
-            $headers->set('content-type', $contentType, false);
+            $headers = $headers->withHeader('content-type', $contentType, false);
         }
 
         return $headers;

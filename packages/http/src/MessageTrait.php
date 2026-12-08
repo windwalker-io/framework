@@ -198,7 +198,7 @@ trait MessageTrait
     public function withHeader(string $name, $value): MessageInterface
     {
         $new = clone $this;
-        $new->headers->set($name, $value);
+        $new->headers = $new->headers->withHeader($name, $value);
 
         return $new;
     }
@@ -224,7 +224,7 @@ trait MessageTrait
     public function withAddedHeader(string $name, $value): MessageInterface
     {
         $new = clone $this;
-        $new->headers->add($name, $value);
+        $new->headers = $new->headers->withAddedHeader($name, $value);
 
         return $new;
     }
@@ -246,7 +246,7 @@ trait MessageTrait
     public function withoutHeader(string $name): MessageInterface
     {
         $new = clone $this;
-        $new->headers->remove($name);
+        $new->headers = $new->headers->withoutHeader($name);
 
         return $new;
     }
@@ -276,7 +276,7 @@ trait MessageTrait
         }
 
         foreach ($bag->all() as $name => $values) {
-            $new->headers->set($name, $values, false);
+            $new->headers = $new->headers->withHeader($name, $values, false);
         }
 
         return $new;
@@ -314,10 +314,5 @@ trait MessageTrait
         $new->stream = $body;
 
         return $new;
-    }
-
-    public function __clone(): void
-    {
-        $this->headers = clone $this->headers;
     }
 }

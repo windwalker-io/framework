@@ -17,13 +17,12 @@ class HeadersBagTest extends TestCase
         self::assertTrue($bag->has('CONTENT-TYPE'));
         self::assertSame(['text/html'], $bag->get('Content-Type'));
         self::assertSame(['content-type' => ['text/html']], $bag->all());
-        self::assertSame(['X-Foo' => ['1']], new HeadersBag()->set('x-foo', '1')->all());
+        self::assertSame(['X-Foo' => ['1']], new HeadersBag()->withHeader('x-foo', '1')->all());
     }
 
     public function testAddAndGetLine(): void
     {
-        $bag = new HeadersBag();
-        $bag->add('x-foo', 'a')->add('X-Foo', ['b', 'c']);
+        $bag = new HeadersBag()->withAddedHeader('x-foo', 'a')->withAddedHeader('X-Foo', ['b', 'c']);
 
         self::assertSame('a,b,c', $bag->getLine('x-foo'));
         self::assertSame('a', $bag->getFirst('x-foo'));
@@ -48,7 +47,7 @@ class HeadersBagTest extends TestCase
         self::assertSame('text/html', $bag->getFirst('content-type'));
         self::assertSame(['a', 'b'], $bag->get('X-Foo'));
         self::assertSame('1 2', $bag->getLine('X-Long'));
-        self::assertSame(['Accept' => ['*/*']], new HeadersBag()->parse(['Accept: */*'])->all());
+        self::assertSame(['Accept' => ['*/*']], new HeadersBag()->withParsed(['Accept: */*'])->all());
 
         $list = new HeadersBag(['Accept: */*', 'X-A: 1', 'X-B' => ['2']]);
         self::assertSame(['Accept' => ['*/*'], 'X-A' => ['1'], 'X-B' => ['2']], $list->all());
@@ -65,7 +64,7 @@ class HeadersBagTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new HeadersBag()->set('X-A', [1]);
+        $bag = new HeadersBag()->withHeader('X-A', [1]);
     }
 
     public function testMessagesAcceptHeadersBag(): void
@@ -73,8 +72,9 @@ class HeadersBagTest extends TestCase
         $bag = new HeadersBag(['X-A' => '1']);
 
         $res = new \Windwalker\Http\Response\Response('php://memory', 200, $bag);
-        $bag->set('X-A', '2');
+        $changed = $bag->withHeader('X-A', '2');
 
+        self::assertSame('2', $changed->getFirst('X-A'));
         self::assertSame('1', $res->getHeaderLine('x-a'));
 
         $json = new \Windwalker\Http\Response\JsonResponse('{}', 200, new HeadersBag(['X-B' => 'b']));
@@ -82,7 +82,7 @@ class HeadersBagTest extends TestCase
         self::assertStringContainsString('application/json', $json->getHeaderLine('Content-Type'));
 
         $req = new \Windwalker\Http\Request\Request('http://a.b', 'GET', 'php://memory', $bag);
-        self::assertSame('2', $req->getHeaderLine('X-A'));
+        self::assertSame('1', $req->getHeaderLine('X-A'));
     }
 
     public function testWithHeadersBag(): void

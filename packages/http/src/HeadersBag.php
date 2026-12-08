@@ -38,7 +38,7 @@ class HeadersBag implements IteratorAggregate, Countable
     public function __construct(array|string $headers = [])
     {
         if (is_string($headers)) {
-            $this->parse($headers);
+            $this->doParse($headers);
 
             return;
         }
@@ -46,36 +46,45 @@ class HeadersBag implements IteratorAggregate, Countable
         foreach ($headers as $name => $value) {
             // A list item like "Accept: */*" is a raw header line
             if (is_int($name) && is_string($value)) {
-                $this->parse($value);
+                $this->doParse($value);
 
                 continue;
             }
 
-            $this->set((string) $name, $value, false);
+            $this->doSet((string) $name, $value, false);
         }
     }
 
     /**
-     * Always return a new bag, a given bag is cloned so the caller's instance is never shared.
+     * The bag is immutable, so a given bag is returned as is.
      *
      * @param  array<string, string|string[]>|string|HeadersBag  $headers
      */
     public static function wrap(array|string|self $headers = []): self
     {
-        return $headers instanceof self ? clone $headers : new self($headers);
+        return $headers instanceof self ? $headers : new self($headers);
     }
 
     /**
      * Parse a raw header block (e.g. "Content-Type: text/html\r\nX-Foo: bar") or a list of
-     * header lines and append them. Repeated names are merged, names keep the given case,
-     * HTTP status lines and blank lines are skipped, and obs-fold continuation lines are joined
-     * to the previous header.
+     * header lines and append them to a new instance. Repeated names are merged, names keep
+     * the given case, HTTP status lines and blank lines are skipped, and obs-fold continuation
+     * lines are joined to the previous header.
      *
      * @param  string|string[]  $raw
      *
      * @return  static
      */
-    public function parse(string|array $raw): static
+    #[\NoDiscard]
+    public function withParsed(string|array $raw): static
+    {
+        $new = clone $this;
+        $new->doParse($raw);
+
+        return $new;
+    }
+
+    protected function doParse(string|array $raw): void
     {
         $lines = is_string($raw) ? preg_split('/\r\n|\n|\r/', $raw) : $raw;
 
@@ -107,13 +116,11 @@ class HeadersBag implements IteratorAggregate, Countable
 
         foreach ($parsed as [$name, $value]) {
             if ($this->has($name)) {
-                $this->add($name, $value);
+                $this->doAdd($name, $value);
             } else {
-                $this->set($name, $value, false);
+                $this->doSet($name, $value, false);
             }
         }
-
-        return $this;
     }
 
     /**
@@ -150,64 +157,50 @@ class HeadersBag implements IteratorAggregate, Countable
     }
 
     /**
-     * Replace the header with given value(s).
+     * Return an instance with the header replaced by given value(s).
      *
      * @param  string           $name
      * @param  string|string[]  $value
+     * @param  bool             $normalizeName  Normalize the name case, otherwise keep it as given.
      *
      * @return  static
      */
-    public function set(string $name, mixed $value, bool $normalizeName = true): static
+    #[\NoDiscard]
+    public function withHeader(string $name, mixed $value, bool $normalizeName = true): static
     {
-        $value = $this->prepare($name, $value);
+        $new = clone $this;
+        $new->doSet($name, $value, $normalizeName);
 
-        $this->remove($name);
-
-        if ($normalizeName) {
-            $name = HeaderHelper::normalizeHeaderName($name);
-        }
-
-        $this->headerNames[strtolower($name)] = $name;
-        $this->headers[$name] = $value;
-
-        return $this;
+        return $new;
     }
 
     /**
-     * Append value(s) to the header, creating it if not exists.
+     * Return an instance with value(s) appended to the header, creating it if not exists.
      *
      * @param  string           $name
      * @param  string|string[]  $value
      *
      * @return  static
      */
-    public function add(string $name, mixed $value): static
+    #[\NoDiscard]
+    public function withAddedHeader(string $name, mixed $value): static
     {
-        $value = $this->prepare($name, $value);
+        $new = clone $this;
+        $new->doAdd($name, $value);
 
-        $original = $this->headerNames[strtolower($name)] ?? null;
-
-        if ($original === null) {
-            return $this->set($name, $value);
-        }
-
-        $this->headers[$original] = array_merge($this->headers[$original], $value);
-
-        return $this;
+        return $new;
     }
 
-    public function remove(string $name): static
+    #[\NoDiscard]
+    public function withoutHeader(string $name): static
     {
-        $normalized = strtolower($name);
+        $new = clone $this;
+        $new->doRemove($name);
 
-        if (isset($this->headerNames[$normalized])) {
-            unset($this->headers[$this->headerNames[$normalized]], $this->headerNames[$normalized]);
-        }
-
-        return $this;
+        return $new;
     }
 
-    // PSR-7 style aliases and immutable variants
+    // PSR-7 style aliases
 
     public function hasHeader(string $name): bool
     {
@@ -235,36 +228,6 @@ class HeadersBag implements IteratorAggregate, Countable
         return $this->all();
     }
 
-    /**
-     * @param  string           $name
-     * @param  string|string[]  $value
-     *
-     * @return  static
-     */
-    #[\NoDiscard]
-    public function withHeader(string $name, mixed $value): static
-    {
-        return (clone $this)->set($name, $value);
-    }
-
-    /**
-     * @param  string           $name
-     * @param  string|string[]  $value
-     *
-     * @return  static
-     */
-    #[\NoDiscard]
-    public function withAddedHeader(string $name, mixed $value): static
-    {
-        return (clone $this)->add($name, $value);
-    }
-
-    #[\NoDiscard]
-    public function withoutHeader(string $name): static
-    {
-        return (clone $this)->remove($name);
-    }
-
     public function getIterator(): Traversable
     {
         return new ArrayIterator($this->headers);
@@ -273,6 +236,44 @@ class HeadersBag implements IteratorAggregate, Countable
     public function count(): int
     {
         return count($this->headers);
+    }
+
+    protected function doSet(string $name, mixed $value, bool $normalizeName = true): void
+    {
+        $value = $this->prepare($name, $value);
+
+        $this->doRemove($name);
+
+        if ($normalizeName) {
+            $name = HeaderHelper::normalizeHeaderName($name);
+        }
+
+        $this->headerNames[strtolower($name)] = $name;
+        $this->headers[$name] = $value;
+    }
+
+    protected function doAdd(string $name, mixed $value): void
+    {
+        $value = $this->prepare($name, $value);
+
+        $original = $this->headerNames[strtolower($name)] ?? null;
+
+        if ($original === null) {
+            $this->doSet($name, $value);
+
+            return;
+        }
+
+        $this->headers[$original] = array_merge($this->headers[$original], $value);
+    }
+
+    protected function doRemove(string $name): void
+    {
+        $normalized = strtolower($name);
+
+        if (isset($this->headerNames[$normalized])) {
+            unset($this->headers[$this->headerNames[$normalized]], $this->headerNames[$normalized]);
+        }
     }
 
     /**

@@ -49,7 +49,7 @@ class AttachmentResponse extends Response
             ] as $name => $value
         ) {
             if (!$headers->has($name)) {
-                $headers->set($name, $value, false);
+                $headers = $headers->withHeader($name, $value, false);
             }
         }
 

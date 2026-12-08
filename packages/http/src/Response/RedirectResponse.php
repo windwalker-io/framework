@@ -32,7 +32,7 @@ class RedirectResponse extends Response
         $headers = HeadersBag::wrap($headers);
 
         if ($uri !== null) {
-            $headers->set('location', $this->sanitizeLocation((string) $uri), false);
+            $headers = $headers->withHeader('location', $this->sanitizeLocation((string) $uri), false);
         }
 
         parent::__construct(new NullStream(), $status, $headers);
