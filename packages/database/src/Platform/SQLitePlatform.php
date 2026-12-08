@@ -660,10 +660,14 @@ class SQLitePlatform extends AbstractPlatform
                 ->setName('CONSTRAINT');
         }
 
+        $columns = $constraint->constraintType === Constraint::TYPE_PRIMARY_KEY
+            ? array_map(fn(Column $col) => $this->getPrimaryKeyColumnExpression($col), $constraint->getColumns())
+            : $this->prepareKeyColumns($constraint->getColumns());
+
         return $alter->addConstraint(
             $constraint->constraintName,
             $constraint->constraintType,
-            $this->prepareKeyColumns($constraint->getColumns())
+            $columns
         )
             ->setName('CONSTRAINT');
     }
@@ -1017,7 +1021,10 @@ class SQLitePlatform extends AbstractPlatform
         return false;
     }
 
-    protected function getKeyColumnExpression(Column $column): Clause
+    /**
+     * AUTOINCREMENT is only valid in PRIMARY KEY definitions, not in indexes or other constraints.
+     */
+    protected function getPrimaryKeyColumnExpression(Column $column): Clause
     {
         $expr = parent::getKeyColumnExpression($column);
 
