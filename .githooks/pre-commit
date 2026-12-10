@@ -13,8 +13,11 @@ fi
 
 FILES=()
 while IFS= read -r -d '' f; do
-    FILES+=("$f")
-done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.php')
+    case "$f" in
+        *.blade.php|*.edge.php) continue ;;
+        *.php) FILES+=("$f") ;;
+    esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 
 [ ${#FILES[@]} -eq 0 ] && exit 0
 
