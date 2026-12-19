@@ -51,6 +51,7 @@ class DIOptions
          * - is an internal class or extends one (e.g. ArrayObject, SplStack).
          * - has any class-level attribute other than Lazy, even if attributes are ignored or excluded.
          *
+         * Dependency parameters are only lazy when registered or eligible for autowiring.
          * For a nullable parameter, lazy is only used if the container has the service registered.
          *
          * Troubleshooting, errors thrown when the object is first accessed:

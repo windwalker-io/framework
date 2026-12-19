@@ -439,7 +439,7 @@ class DependencyResolver
             if (
                 static::isProxyable($ref)
                 && ($this->canLazy($ref, $options) || $this->canLazy($param, $options))
-                && (!$param->allowsNull() || $this->container->has($dependencyClassName))
+                && ($this->container->has($dependencyClassName) || ($autowire && !$param->allowsNull()))
                 && !$this->isCachedSubclassInstance($dependencyClassName, $ref)
             ) {
                 $depObject = $ref->newLazyProxy(
