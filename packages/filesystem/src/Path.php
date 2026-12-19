@@ -200,6 +200,31 @@ class Path
         return rtrim(implode($ds, $parts), '.' . DIRECTORY_SEPARATOR);
     }
 
+    public static function join(string ...$parts): string
+    {
+        $prefix = '';
+        $segments = [];
+
+        foreach ($parts as $part) {
+            if ($prefix === '' && $segments === []) {
+                $part = str_replace('\\', '/', ltrim($part, ' '));
+
+                if (preg_match('#^(?:[a-z]:/|//?)#i', $part, $matches)) {
+                    $prefix = $matches[0];
+                    $part = substr($part, strlen($prefix));
+                }
+            }
+
+            $segment = trim(static::normalize($part, '/'), '/');
+
+            if ($segment !== '') {
+                $segments[] = $segment;
+            }
+        }
+
+        return $prefix . implode('/', $segments);
+    }
+
     public static function realpath(string $src, bool $checkExists = false): string|false
     {
         if ($src === '') {
