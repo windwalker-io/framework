@@ -537,6 +537,13 @@ class PathTest extends AbstractVfsTestCase
             'drive root' => [['C:\\'], 'C:/'],
             'mixed separators' => [['C:\\data', '\\files/report'], 'C:/data/files/report'],
             'network share' => [['\\\\server\\share', 'file'], '//server/share/file'],
+            'parent part' => [['../..', 'file'], '../../file'],
+            'parent part after root' => [['/var', '..', 'log'], '/var/../log'],
+            'dots in names' => [['a', '...', 'file.'], 'a/.../file.'],
+            'stream URL' => [['vfs://', 'root', 'files'], 'vfs://root/files'],
+            'file URL' => [['file:///', 'var'], 'file:///var'],
+            'file URL root in next part' => [['file://', '/var'], 'file:///var'],
+            'drive with double slash' => [['C://data'], 'C:/data'],
         ];
     }
 

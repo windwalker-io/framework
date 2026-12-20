@@ -202,27 +202,40 @@ class Path
 
     public static function join(string ...$parts): string
     {
-        $prefix = '';
+        $scheme = '';
+        $root = '';
         $segments = [];
 
         foreach ($parts as $part) {
-            if ($prefix === '' && $segments === []) {
-                $part = str_replace('\\', '/', ltrim($part, ' '));
+            $part = str_replace('\\', '/', ltrim($part, ' '));
+
+            if ($root === '' && $segments === []) {
+                if ($scheme === '' && preg_match('#^[a-z\d+.-]{2,}://#i', $part, $matches)) {
+                    $scheme = $matches[0];
+                    $part = substr($part, strlen($scheme));
+                }
 
                 if (preg_match('#^(?:[a-z]:/|//?)#i', $part, $matches)) {
-                    $prefix = $matches[0];
-                    $part = substr($part, strlen($prefix));
+                    $root = $matches[0];
+                    $part = substr($part, strlen($root));
                 }
             }
 
-            $segment = trim(static::normalize($part, '/'), '/');
+            // normalize() is not used: its trailing trim drops ".." parts and names ending in dots.
+            $partSegments = [];
 
-            if ($segment !== '') {
-                $segments[] = $segment;
+            foreach (explode('/', trim($part, ' ')) as $segment) {
+                if ($segment === '..' && $partSegments !== [] && end($partSegments) !== '..') {
+                    array_pop($partSegments);
+                } elseif ($segment !== '' && $segment !== '.') {
+                    $partSegments[] = $segment;
+                }
             }
+
+            array_push($segments, ...$partSegments);
         }
 
-        return $prefix . implode('/', $segments);
+        return $scheme . $root . implode('/', $segments);
     }
 
     public static function realpath(string $src, bool $checkExists = false): string|false
