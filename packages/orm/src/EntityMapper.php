@@ -628,7 +628,14 @@ class EntityMapper implements EventAwareInterface
             );
             $options = $event->options;
 
-            $result = $this->getDb()->getWriter()->updateOne(
+            // Keys only locate the row, and the writer skips nulls if they should not be updated.
+            $hasChanges = array_any(
+                $event->data,
+                static fn($value, $field) => !in_array($field, (array) $condFields, true)
+                    && ($updateNulls || $value !== null)
+            );
+
+            $result = !$hasChanges ? null : $this->getDb()->getWriter()->updateOne(
                 $metadata->getTableName(),
                 $event->data,
                 $condFields,
@@ -638,7 +645,7 @@ class EntityMapper implements EventAwareInterface
                 ]
             );
 
-            if ($options->optimisticLock && $lockCallback && $result->countAffected() === 0) {
+            if ($options->optimisticLock && $lockCallback && $result?->countAffected() === 0) {
                 throw new OptimisticLockException(
                     'The updating item is changed by other process.',
                 );
@@ -1501,6 +1508,12 @@ class EntityMapper implements EventAwareInterface
             ->dump(true);
 
         $compareKeys = $compareKeys ?? array_keys($conditions);
+        $keys = $this->getKeys();
+
+        // Compare keys can also match rows outside the conditions.
+        $getWheres = static fn(array $item) => $keys
+            ? Arr::only($item, $keys)
+            : [static fn(Query $query) => $query->where($conditions), ...Arr::only($item, $compareKeys)];
 
         // Event
 
@@ -1514,12 +1527,21 @@ class EntityMapper implements EventAwareInterface
         [$delItems,] = $this->getDeleteDiff($arrayItems, $oldItems, $compareKeys);
         [$createItems, $keepItems] = $this->getCreateDiff($arrayItems, $oldItems, $compareKeys);
 
+        if ($keys) {
+            $keepItems = $this->fillOldKeys($keepItems, $oldItems, $compareKeys);
+        } else {
+            foreach ($keepItems as $keepItem) {
+                if (count($this->getDeleteDiff([$keepItem], $oldItems, $compareKeys)[1]) > 1) {
+                    throw new InvalidArgumentException(
+                        'Compare keys match multiple rows and Entity has no keys when syncing data.'
+                    );
+                }
+            }
+        }
+
         // Delete
         foreach ($delItems as $k => $delItem) {
-            $this->deleteBatch(
-                $this->conditionsToWheres(Arr::only($delItem, $compareKeys)),
-                $options
-            );
+            $this->deleteBatch($getWheres($delItem), $options);
 
             $delItems[$k] = $this->toEntity($delItem);
         }
@@ -1529,7 +1551,15 @@ class EntityMapper implements EventAwareInterface
 
         // Update
         foreach ($keepItems as $k => $keepItem) {
-            $this->updateOne($keepItem, null, $options);
+            if ($keys) {
+                $this->updateOne($keepItem, null, $options);
+            } else {
+                $data = $options->updateNulls
+                    ? $keepItem
+                    : array_filter($keepItem, static fn($value) => $value !== null);
+
+                $this->updateBulk($data, $getWheres($keepItem), $options);
+            }
 
             $keepItems[$k] = $this->toEntity($keepItem);
         }
@@ -1603,6 +1633,58 @@ class EntityMapper implements EventAwareInterface
             },
             Arr::only($item, $compareKeys)
         );
+    }
+
+    /**
+     * An item with the keys of an old item belongs to it.
+     * An item without keys gets those of the first free old item with the same compare values.
+     * A composite key that is only partly given must match in the given part.
+     */
+    protected function fillOldKeys(array $items, array $oldItems, array $compareKeys): array
+    {
+        $keys = $this->getKeys();
+        // The same UUID can be bytes, a string or an object, the entity makes them equal.
+        // It only gets the keys, since other old values may not fit into it.
+        $getKeys = function (array $item) use ($keys) {
+            $values = array_filter(Arr::only($item, $keys), static fn($value) => $value !== null);
+            $entity = $this->toEntity($values);
+
+            foreach ($values as $key => $value) {
+                $values[$key] = $this->extractField($entity, $key);
+            }
+
+            return $this->getCompareValues($this->conditionsToWheres($values), $keys);
+        };
+        $oldKeys = array_map($getKeys, $oldItems);
+        $newKeys = array_map($getKeys, $items);
+        $freeItems = $oldItems;
+        $others = $items;
+
+        foreach ($newKeys as $k => $itemKeys) {
+            foreach ($oldKeys as $i => $old) {
+                if (Arr::arrayEquals($old, $itemKeys)) {
+                    unset($freeItems[$i], $others[$k]);
+                }
+            }
+        }
+
+        foreach ($others as $k => $item) {
+            // An auto-increment key of 0 or '' is not given.
+            $givenKeys = count($keys) > 1 ? $newKeys[$k] : array_filter($newKeys[$k]);
+
+            foreach ($freeItems as $i => $old) {
+                if (
+                    Arr::arrayEquals(array_intersect_key($oldKeys[$i], $givenKeys), $givenKeys)
+                    && $this->getDeleteDiff([$item], [$old], $compareKeys)[1]
+                ) {
+                    $items[$k] = array_merge($item, Arr::only($old, $keys));
+                    unset($freeItems[$i]);
+                    break;
+                }
+            }
+        }
+
+        return $items;
     }
 
     public function increment(
