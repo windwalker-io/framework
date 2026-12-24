@@ -13,8 +13,10 @@ use Windwalker\Data\Collection;
 use Windwalker\Database\Driver\StatementInterface;
 use Windwalker\ORM\Attributes\Watch;
 use Windwalker\ORM\EntityMapper;
+use Windwalker\ORM\Event\BeforeStoreEvent;
 use Windwalker\ORM\Event\WatchEvent;
 use Windwalker\ORM\Exception\OptimisticLockException;
+use Windwalker\ORM\ORM;
 use Windwalker\ORM\ORMOptions;
 use Windwalker\ORM\Test\Entity\Lock\StubBookLockHash;
 use Windwalker\ORM\Test\Entity\Lock\StubBookLockUpdated;
@@ -22,6 +24,7 @@ use Windwalker\ORM\Test\Entity\Lock\StubBookLockVersion;
 use Windwalker\ORM\Test\Entity\StubArticle;
 use Windwalker\ORM\Test\Entity\StubComment;
 use Windwalker\ORM\Test\Entity\StubFlower;
+use Windwalker\ORM\Test\Entity\StubSakuraRoseMap;
 use Windwalker\Query\Wrapper\UuidBinWrapper;
 use Windwalker\Query\Wrapper\UuidWrapper;
 use Windwalker\Utilities\Arr;
@@ -753,6 +756,193 @@ class EntityMapperTest extends AbstractORMTestCase
     }
 
     #[Test]
+    public function syncDeletesOnlyRowsInsideConditions(): void
+    {
+        $this->rollbackAfter(function () {
+            // Equal to Peony in the database, but not in the comparison.
+            $this->instance->updateBulk(['title' => 'PEONY'], ['id' => 1]);
+
+            [, , $deleted] = $this->instance->sync(
+                [['title' => 'Peony', 'catid' => 2]],
+                ['catid' => 2],
+                ['title']
+            );
+
+            self::assertContains(65, array_column($deleted, 'id'));
+            self::assertEquals([58], $this->instance->findColumn('id', ['catid' => 2])->dump());
+            self::assertEquals([14, 21, 79], $this->instance->findColumn('id', ['title' => 'red'])->dump());
+        });
+    }
+
+    #[Test]
+    public function updateOneWritesDataChangedByListener(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = new ORM(self::$db)->mapper(StubSakuraRoseMap::class);
+            $mapper->on(BeforeStoreEvent::class, function (BeforeStoreEvent $event) {
+                $event->data['type'] ??= 'west';
+            });
+            $conditions = ['sakura_no' => 'S00001', 'rose_no' => 'R00004'];
+
+            $mapper->updateOne([...$conditions, 'type' => ''], array_keys($conditions));
+
+            self::assertEquals('west', $mapper->findResult('type', $conditions));
+        });
+    }
+
+    #[Test]
+    public function updateOneSkipsLockedRowWhenListenerRemovesChanges(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = new ORM(self::$db)->mapper(StubBookLockVersion::class);
+            $mapper->on(BeforeStoreEvent::class, function (BeforeStoreEvent $event) {
+                $event->data = ['id' => $event->data['id']];
+            });
+
+            $book = $mapper->findOne(8);
+            $version = $book->version;
+            $book->title = 'New';
+
+            $mapper->updateOne($book);
+
+            self::assertEquals('Book 8', $mapper->findResult('title', ['id' => 8]));
+            self::assertEquals($version, $book->version);
+        });
+    }
+
+    #[Test]
+    public function updateOneSkipsRowWithOnlyKeysToWrite(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001', 'rose_no' => 'R00004'];
+
+            self::assertNull($mapper->updateOne($conditions, ['sakura_no', 'rose_no']));
+            self::assertEquals('north', $mapper->findResult('type', $conditions));
+        });
+    }
+
+    #[Test]
+    public function syncWritesEmptyStringToNullableColumnOnlyWithOption(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001', 'rose_no' => 'R00004'];
+            $items = [[...$conditions, 'type' => '']];
+
+            $mapper->sync($items, $conditions, ['rose_no']);
+
+            self::assertEquals('north', $mapper->findResult('type', $conditions));
+
+            $mapper->sync($items, $conditions, ['rose_no'], new ORMOptions(updateNulls: true));
+
+            self::assertNull($mapper->findResult('type', $conditions));
+        });
+    }
+
+    #[Test]
+    public function syncRejectsRowsEqualOnlyInDatabaseWithoutKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001', 'rose_no' => ['R00002', 'R00004']];
+            $mapper->updateBulk(['type' => 'NORTH'], ['sakura_no' => 'S00001', 'rose_no' => 'R00002']);
+
+            try {
+                $mapper->sync([['type' => 'north']], $conditions, ['type']);
+                self::fail('Deleting NORTH would also delete the kept north row.');
+            } catch (InvalidArgumentException) {
+                self::assertEquals(2, $mapper->countColumn('type', $conditions));
+            }
+        });
+    }
+
+    #[Test]
+    #[DataProvider('syncMapConditionsProvider')]
+    public function syncUpdatesEntityWithoutKeys(array $conditions): void
+    {
+        $this->rollbackAfter(function () use ($conditions) {
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $others = $mapper->countColumn('rose_no') - 6;
+
+            [$kept, $created, $deleted] = $mapper->sync(
+                [
+                    new StubSakuraRoseMap()->setSakuraNo('S00001')->setRoseNo('R00004')->setType('west'),
+                    new StubSakuraRoseMap()->setSakuraNo('S00001')->setRoseNo('R00099')->setType('east'),
+                ],
+                $conditions,
+                ['rose_no']
+            );
+
+            self::assertCount(1, $kept);
+            self::assertCount(1, $created);
+            self::assertCount(5, $deleted);
+            self::assertEquals(
+                [
+                    ['rose_no' => 'R00004', 'type' => 'west', 'created' => '2020-11-19 10:28:02'],
+                    ['rose_no' => 'R00099', 'type' => 'east', 'created' => null],
+                ],
+                $mapper->select('rose_no', 'type', 'created')->where($conditions)->order('rose_no')->all()->dump(true)
+            );
+            self::assertEquals('north', $mapper->findResult('type', ['sakura_no' => 'S00002', 'rose_no' => 'R00004']));
+            self::assertEquals($others + 2, $mapper->countColumn('rose_no'));
+        });
+    }
+
+    public static function syncMapConditionsProvider(): iterable
+    {
+        yield 'array' => [['sakura_no' => 'S00001']];
+        yield 'raw' => [["sakura_no = 'S00001' OR sakura_no = 'S00099'"]];
+    }
+
+    #[Test]
+    public function syncRejectsMultipleMatchedRowsWithoutKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001'];
+
+            try {
+                $mapper->sync([[...$conditions, 'type' => 'south']], $conditions, ['type']);
+                self::fail('Compare keys that match multiple rows should be rejected.');
+            } catch (InvalidArgumentException) {
+                self::assertEquals(6, $mapper->countColumn('type', $conditions));
+            }
+        });
+    }
+
+    #[Test]
+    public function syncUsesOptionsWithoutKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $called = false;
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001', 'rose_no' => 'R00004'];
+            $unwatch = $mapper->getMetadata()->watchBefore(
+                'created',
+                function () use (&$called) {
+                    $called = true;
+                },
+                Watch::INCLUDE_UPDATE_WHERE
+            );
+
+            try {
+                $mapper->sync(
+                    [[...$conditions, 'created' => null]],
+                    $conditions,
+                    ['rose_no'],
+                    new ORMOptions(updateNulls: true, ignoreEvents: true)
+                );
+            } finally {
+                $unwatch();
+            }
+
+            self::assertNull($mapper->findResult('created', $conditions));
+            self::assertFalse($called);
+        });
+    }
+
+    #[Test]
     public function findOneOrCreateCreatesWhenMissing()
     {
         /** @var StubFlower $flower */
@@ -1223,6 +1413,7 @@ class EntityMapperTest extends AbstractORMTestCase
     {
         self::importFromFile(__DIR__ . '/Stub/data.sql');
         self::importFromFile(__DIR__ . '/Stub/locks.sql');
+        self::importFromFile(__DIR__ . '/Stub/relations.sql');
     }
 }
 

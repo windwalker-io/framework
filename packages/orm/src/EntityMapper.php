@@ -628,23 +628,32 @@ class EntityMapper implements EventAwareInterface
             );
             $options = $event->options;
 
-            $result = $this->getDb()->getWriter()->updateOne(
-                $metadata->getTableName(),
+            // Keys only locate the row, and the writer skips nulls if they should not be updated.
+            $hasChanges = array_any(
                 $event->data,
-                $condFields,
-                [
-                    'updateNulls' => $updateNulls,
-                    'lockCallback' => $lockCallback,
-                ]
+                static fn($value, $field) => !in_array($field, (array) $condFields, true)
+                    && ($updateNulls || $value !== null)
             );
 
-            if ($options->optimisticLock && $lockCallback && $result->countAffected() === 0) {
-                throw new OptimisticLockException(
-                    'The updating item is changed by other process.',
+            if ($hasChanges) {
+                $result = $this->getDb()->getWriter()->updateOne(
+                    $metadata->getTableName(),
+                    $event->data,
+                    $condFields,
+                    [
+                        'updateNulls' => $updateNulls,
+                        'lockCallback' => $lockCallback,
+                    ]
                 );
-            }
 
-            $entity = $this->hydrate($writeData, $entity);
+                if ($options->optimisticLock && $lockCallback && $result->countAffected() === 0) {
+                    throw new OptimisticLockException(
+                        'The updating item is changed by other process.',
+                    );
+                }
+
+                $entity = $this->hydrate($writeData, $entity);
+            }
         }
 
         $event = $this->emits(
@@ -1501,6 +1510,12 @@ class EntityMapper implements EventAwareInterface
             ->dump(true);
 
         $compareKeys = $compareKeys ?? array_keys($conditions);
+        $keys = $this->getKeys();
+
+        // Compare keys can also match rows outside the conditions.
+        $getWheres = static fn(array $item) => $keys
+            ? Arr::only($item, $keys)
+            : [static fn(Query $query) => $query->where($conditions), ...Arr::only($item, $compareKeys)];
 
         // Event
 
@@ -1514,12 +1529,20 @@ class EntityMapper implements EventAwareInterface
         [$delItems,] = $this->getDeleteDiff($arrayItems, $oldItems, $compareKeys);
         [$createItems, $keepItems] = $this->getCreateDiff($arrayItems, $oldItems, $compareKeys);
 
+        if (!$keys) {
+            // Ask the database, its collation may treat more values as equal than PHP does.
+            foreach ($keepItems as $keepItem) {
+                if ($this->findList($getWheres($keepItem), Collection::class)->all()->count() > 1) {
+                    throw new InvalidArgumentException(
+                        'Compare keys match multiple rows and Entity has no keys when syncing data.'
+                    );
+                }
+            }
+        }
+
         // Delete
         foreach ($delItems as $k => $delItem) {
-            $this->deleteBatch(
-                $this->conditionsToWheres(Arr::only($delItem, $compareKeys)),
-                $options
-            );
+            $this->deleteBatch($getWheres($delItem), $options);
 
             $delItems[$k] = $this->toEntity($delItem);
         }
@@ -1529,7 +1552,21 @@ class EntityMapper implements EventAwareInterface
 
         // Update
         foreach ($keepItems as $k => $keepItem) {
-            $this->updateOne($keepItem, null, $options);
+            if ($keys) {
+                $this->updateOne($keepItem, null, $options);
+            } else {
+                $data = $keepItem;
+
+                if (!$options->updateNulls) {
+                    // An empty string can also become null when casting.
+                    $casted = $this->castForSave($keepItem, false, $this->toEntity($keepItem));
+                    $data = Arr::only($data, array_keys(array_filter($casted, static fn($value) => $value !== null)));
+                }
+
+                if ($data !== []) {
+                    $this->updateBulk($data, $getWheres($keepItem), $options);
+                }
+            }
 
             $keepItems[$k] = $this->toEntity($keepItem);
         }
