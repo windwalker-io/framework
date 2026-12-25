@@ -143,6 +143,9 @@ class PathTest extends AbstractVfsTestCase
         self::assertSame('文件 name_1-2.txt', Path::makeUtf8Safe('文件 name_1-2.txt'));
         self::assertSame('abc.txt', Path::makeUtf8Safe('a<b>c.txt'));
         self::assertSame('filephp', Path::makeUtf8Safe('file..php'));
+        // Combining marks (e.g. NFD filenames from macOS) must survive.
+        self::assertSame("cafe\u{301} हिन्दी १.txt", Path::makeUtf8Safe("cafe\u{301} हिन्दी १?.txt"));
+        self::assertSame('', Path::makeUtf8Safe("\xB1.txt"));
     }
 
     #[Test]

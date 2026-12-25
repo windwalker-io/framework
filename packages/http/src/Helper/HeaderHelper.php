@@ -377,8 +377,9 @@ abstract class HeaderHelper
      */
     private static function makeUtf8Safe(string $file): bool|string
     {
-        $file = mb_ereg_replace("([^\w\s\d\-_~,;\[\]\(\).])", '', $file);
+        // Letters, marks, decimal/letter numbers and connectors are the Unicode "word" characters.
+        $file = (string) preg_replace('/[^\p{L}\p{M}\p{Nd}\p{Nl}\p{Pc}\s\-~,;\[\]().]/u', '', $file);
 
-        return mb_ereg_replace("([\.]{2,})", '', $file);
+        return (string) preg_replace('/\.{2,}/', '', $file);
     }
 }
