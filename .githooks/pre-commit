@@ -24,7 +24,7 @@ done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 # Files with unstaged changes must not be re-staged, or those changes would be committed.
 PARTIAL="$(git diff --name-only -- "${FILES[@]}")"
 
-"$FIXER" fix --config=.php-cs-fixer.dist.php --using-cache=no --quiet -- "${FILES[@]}" || exit 1
+"$FIXER" fix --config=.php-cs-fixer.dist.php --using-cache=no -- "${FILES[@]}" || exit 1
 
 for f in "${FILES[@]}"; do
     if echo "$PARTIAL" | grep -qxF "$f"; then
