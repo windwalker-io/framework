@@ -223,9 +223,11 @@ class Path
 
             // normalize() is not used: its trailing trim drops ".." parts and names ending in dots.
             $partSegments = [];
+            // ".." must not remove the server and share names of a UNC path.
+            $protected = $root === '//' ? max(0, 2 - count($segments)) : 0;
 
-            foreach (explode('/', trim($part, ' ')) as $segment) {
-                if ($segment === '..' && $partSegments !== [] && end($partSegments) !== '..') {
+            foreach (explode('/', rtrim($part, ' ')) as $segment) {
+                if ($segment === '..' && count($partSegments) > $protected && end($partSegments) !== '..') {
                     array_pop($partSegments);
                 } elseif ($segment !== '' && $segment !== '.') {
                     $partSegments[] = $segment;
