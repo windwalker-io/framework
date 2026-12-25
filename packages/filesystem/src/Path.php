@@ -200,6 +200,44 @@ class Path
         return rtrim(implode($ds, $parts), '.' . DIRECTORY_SEPARATOR);
     }
 
+    public static function join(string ...$parts): string
+    {
+        $scheme = '';
+        $root = '';
+        $segments = [];
+
+        foreach ($parts as $part) {
+            $part = str_replace('\\', '/', ltrim($part, ' '));
+
+            if ($root === '' && $segments === []) {
+                if ($scheme === '' && preg_match('#^[a-z\d+.-]{2,}://#i', $part, $matches)) {
+                    $scheme = $matches[0];
+                    $part = substr($part, strlen($scheme));
+                }
+
+                if (preg_match('#^(?:[a-z]:/|//?)#i', $part, $matches)) {
+                    $root = $matches[0];
+                    $part = substr($part, strlen($root));
+                }
+            }
+
+            // normalize() is not used: its trailing trim drops ".." parts and names ending in dots.
+            $partSegments = [];
+
+            foreach (explode('/', trim($part, ' ')) as $segment) {
+                if ($segment === '..' && $partSegments !== [] && end($partSegments) !== '..') {
+                    array_pop($partSegments);
+                } elseif ($segment !== '' && $segment !== '.') {
+                    $partSegments[] = $segment;
+                }
+            }
+
+            array_push($segments, ...$partSegments);
+        }
+
+        return $scheme . $root . implode('/', $segments);
+    }
+
     public static function realpath(string $src, bool $checkExists = false): string|false
     {
         if ($src === '') {
