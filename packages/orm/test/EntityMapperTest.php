@@ -7,6 +7,7 @@ namespace Windwalker\ORM\Test;
 use Exception;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Windwalker\Data\Collection;
 use Windwalker\Database\Driver\StatementInterface;
@@ -21,7 +22,10 @@ use Windwalker\ORM\Test\Entity\Lock\StubBookLockVersion;
 use Windwalker\ORM\Test\Entity\StubArticle;
 use Windwalker\ORM\Test\Entity\StubComment;
 use Windwalker\ORM\Test\Entity\StubFlower;
+use Windwalker\Query\Wrapper\UuidBinWrapper;
+use Windwalker\Query\Wrapper\UuidWrapper;
 use Windwalker\Utilities\Arr;
+use Windwalker\Utilities\Reflection\ReflectAccessor;
 
 use function PHPUnit\Framework\assertEquals;
 use function Windwalker\raw;
@@ -657,6 +661,37 @@ class EntityMapperTest extends AbstractORMTestCase
     }
 
     #[Test]
+    #[DataProvider('syncCompareValuesProvider')]
+    public function syncDiffComparesValuesByDbRepresentation(mixed $dbValue, mixed $value, bool $matched)
+    {
+        $mapper = self::$orm->mapper(StubComment::class);
+        $args = [[['id' => $value]], [['id' => $dbValue]], ['id']];
+
+        [$deletes] = ReflectAccessor::invoke($mapper, 'getDeleteDiff', ...$args);
+        [$creates] = ReflectAccessor::invoke($mapper, 'getCreateDiff', ...$args);
+
+        self::assertCount($matched ? 0 : 1, $deletes);
+        self::assertCount($matched ? 0 : 1, $creates);
+    }
+
+    public static function syncCompareValuesProvider(): array
+    {
+        $uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+        return [
+            'int' => ['123', 123, true],
+            'different int' => ['123', 124, false],
+            'null id' => ['123', null, false],
+            'leading zeros' => ['00123', '123', false],
+            'bool' => ['0', false, true],
+            'enum' => ['a', SyncStubEnum::A, true],
+            'datetime' => ['2026-01-02 03:04:05', new \DateTimeImmutable('2026-01-02 03:04:05 UTC'), true],
+            'uuid' => [$uuid, new UuidWrapper($uuid), true],
+            'uuid bin' => [hex2bin(str_replace('-', '', $uuid)), new UuidBinWrapper($uuid), true],
+        ];
+    }
+
+    #[Test]
     public function syncMakesTableMatchGivenDataset()
     {
         $comments = static::$orm->from(StubComment::class)
@@ -1189,4 +1224,9 @@ class EntityMapperTest extends AbstractORMTestCase
         self::importFromFile(__DIR__ . '/Stub/data.sql');
         self::importFromFile(__DIR__ . '/Stub/locks.sql');
     }
+}
+
+enum SyncStubEnum: string
+{
+    case A = 'a';
 }

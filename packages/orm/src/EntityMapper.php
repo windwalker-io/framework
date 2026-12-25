@@ -1545,11 +1545,11 @@ class EntityMapper implements EventAwareInterface
         $deletes = [];
 
         foreach ($oldItems as $old) {
-            $oldValues = Arr::only($old, $compareKeys);
+            $oldValues = $this->getCompareValues($old, $compareKeys);
 
             foreach ($items as $item) {
                 // Check this old item has at-least 1 new item matched.
-                if (Arr::arrayEquals($oldValues, Arr::only($item, $compareKeys))) {
+                if (Arr::arrayEquals($oldValues, $this->getCompareValues($item, $compareKeys))) {
                     $keep[] = $old;
                     continue 2;
                 }
@@ -1568,11 +1568,11 @@ class EntityMapper implements EventAwareInterface
         $creates = [];
 
         foreach ($items as $item) {
-            $values = Arr::only($item, $compareKeys);
+            $values = $this->getCompareValues($item, $compareKeys);
 
             foreach ($oldItems as $old) {
                 // Check this new item has at-least 1 old item matched.
-                if (Arr::arrayEquals(Arr::only($old, $compareKeys), $values)) {
+                if (Arr::arrayEquals($this->getCompareValues($old, $compareKeys), $values)) {
                     $keep[] = $item;
                     continue 2;
                 }
@@ -1583,6 +1583,26 @@ class EntityMapper implements EventAwareInterface
         }
 
         return [$creates, $keep];
+    }
+
+    /**
+     * Convert compare values to their DB representation, so typed entity values can match raw DB rows.
+     */
+    protected function getCompareValues(array $item, array $compareKeys): array
+    {
+        $caster = $this->getORM()->getCaster();
+
+        return array_map(
+            static fn(mixed $value) => match (true) {
+                $value instanceof DateTimeInterface => $caster->castDateTime($value),
+                $value instanceof \UnitEnum => $caster->castEnum($value),
+                $value instanceof \JsonSerializable => $caster->castJsonSerializable($value),
+                $value instanceof \Stringable => (string) $value,
+                is_bool($value) => (int) $value,
+                default => $value,
+            },
+            Arr::only($item, $compareKeys)
+        );
     }
 
     public function increment(
