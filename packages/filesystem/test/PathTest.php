@@ -521,6 +521,35 @@ class PathTest extends AbstractVfsTestCase
         );
     }
 
+    #[DataProvider('joinProvider')]
+    #[Test]
+    public function joinNormalizesEachPart(array $parts, string $expected): void
+    {
+        self::assertSame($expected, Path::join(...$parts));
+    }
+
+    public static function joinProvider(): array
+    {
+        return [
+            'no parts' => [[], ''],
+            'empty parts' => [['', ''], ''],
+            'zero is a segment' => [['0', '', '/files/', '0'], '0/files/0'],
+            'relative parts' => [['foo//bar', '/baz/../qux', './file'], 'foo/bar/qux/file'],
+            'first non-empty part' => [['', '/var/', '/log/'], '/var/log'],
+            'root' => [['/', 'tmp'], '/tmp'],
+            'drive root' => [['C:\\'], 'C:/'],
+            'mixed separators' => [['C:\\data', '\\files/report'], 'C:/data/files/report'],
+            'network share' => [['\\\\server\\share', 'file'], '//server/share/file'],
+            'parent part' => [['../..', 'file'], '../../file'],
+            'parent part after root' => [['/var', '..', 'log'], '/var/../log'],
+            'dots in names' => [['a', '...', 'file.'], 'a/.../file.'],
+            'stream URL' => [['vfs://', 'root', 'files'], 'vfs://root/files'],
+            'file URL' => [['file:///', 'var'], 'file:///var'],
+            'file URL root in next part' => [['file://', '/var'], 'file:///var'],
+            'drive with double slash' => [['C://data'], 'C:/data'],
+        ];
+    }
+
     #[DataProvider('makeAbsoluteProvider')]
     #[Test]
     public function makeAbsoluteResolvesRelativePath(string $path, string $base, string $expected): void
