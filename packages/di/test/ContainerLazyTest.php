@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Windwalker\DI\Test;
 
 use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Windwalker\DI\Attributes\Inject;
 use Windwalker\DI\Attributes\Lazy;
+use Windwalker\DI\Attributes\NoAutowire;
 use Windwalker\DI\Container;
 use Windwalker\DI\DIOptions;
+use Windwalker\DI\Exception\DependencyResolutionException;
 use Windwalker\DI\Test\Injection\InnerStub;
 use Windwalker\DI\Test\Injection\Wrapped;
 use Windwalker\DI\Test\Mock\Bar;
@@ -397,6 +400,128 @@ class ContainerLazyTest extends TestCase
     }
 
     #[Test]
+    public function unresolvedLazyDependencyUsesDefaultObject(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: false, lazy: true));
+
+        $consumer = $container->newInstance(LazyConfigConsumer::class);
+
+        self::assertIsNotLazyProxy($consumer->config);
+        self::assertSame('default', $consumer->config->value);
+    }
+
+    #[Test]
+    #[DataProvider('lazyModesProvider')]
+    public function unresolvedRequiredDependencyFailsDuringArgumentResolution(bool $lazy): void
+    {
+        $container = new Container(options: new DIOptions(autowire: false, lazy: $lazy));
+
+        $this->expectException(DependencyResolutionException::class);
+        $this->expectExceptionMessageIsOrContains('Cannot resolve argument 1: $config');
+
+        $container->getDependencyResolver()->newInstanceByClassName(RequiredLazyConfigConsumer::class);
+    }
+
+    public static function lazyModesProvider(): iterable
+    {
+        yield 'eager' => [false];
+        yield 'lazy' => [true];
+    }
+
+    #[Test]
+    public function registeredDependencyRemainsLazyWithoutAutowire(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: false, lazy: true));
+        $created = 0;
+        $container->set(LazyConfig::class, static function () use (&$created) {
+            $created++;
+
+            return new LazyConfig('registered');
+        });
+
+        $consumer = $container->getDependencyResolver()->newInstanceByClassName(RequiredLazyConfigConsumer::class);
+
+        self::assertSame(0, $created);
+        self::assertIsUninitializedLazyProxy($consumer->config);
+        self::assertSame('registered', $consumer->config->value);
+        self::assertSame(1, $created);
+    }
+
+    #[Test]
+    public function unregisteredAutowireableDependencyRemainsLazy(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: true, lazy: true));
+
+        $consumer = $container->getDependencyResolver()->newInstanceByClassName(StubLazyCounterConsumer::class);
+
+        self::assertSame(0, StubLazyCounter::$created);
+        self::assertIsUninitializedLazyProxy($consumer->counter);
+        self::assertSame('origin', $consumer->counter->name);
+        self::assertSame(1, StubLazyCounter::$created);
+    }
+
+    #[Test]
+    public function unresolvedUnionMemberFallsBackToRegisteredDependency(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: false, lazy: true));
+        $container->set(StubLazyCounter::class, static fn() => new StubLazyCounter());
+
+        $consumer = $container->getDependencyResolver()->newInstanceByClassName(LazyUnionConsumer::class);
+
+        self::assertInstanceOf(StubLazyCounter::class, $consumer->dependency);
+        self::assertIsUninitializedLazyProxy($consumer->dependency);
+        self::assertSame(0, StubLazyCounter::$created);
+        self::assertSame('origin', $consumer->dependency->name);
+        self::assertSame(1, StubLazyCounter::$created);
+    }
+
+    #[Test]
+    public function lazyAttributesDoNotResolveUnavailableDependencies(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: false));
+
+        $parameter = $container->call(static fn(#[Lazy] LazyConfig $config = new LazyConfig()) => $config);
+        $class = $container->call(static fn(LazyAttributedConfig $config = new LazyAttributedConfig()) => $config);
+
+        self::assertIsNotLazyProxy($parameter);
+        self::assertSame('default', $parameter->value);
+        self::assertIsNotLazyProxy($class);
+        self::assertSame('default', $class->value);
+    }
+
+    #[Test]
+    public function explicitAndNoAutowireArgumentsKeepPrecedenceOverLazyResolution(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: true, lazy: true));
+        $container->set(LazyConfig::class, static fn() => new LazyConfig('registered'));
+        $explicit = new LazyConfig('explicit');
+
+        $value = $container->call(static fn(LazyConfig $config) => $config, ['config' => $explicit]);
+        $fallback = $container->call(
+            static fn(#[NoAutowire] LazyConfig $config = new LazyConfig()) => $config
+        );
+
+        self::assertSame($explicit, $value);
+        self::assertIsNotLazyProxy($fallback);
+        self::assertSame('default', $fallback->value);
+    }
+
+    #[Test]
+    public function invalidRegisteredFactoryStillFailsWhenLazyProxyIsInitialized(): void
+    {
+        $container = new Container(options: new DIOptions(autowire: false, lazy: true));
+        $container->set(LazyConfig::class, static fn() => null);
+
+        $consumer = $container->getDependencyResolver()->newInstanceByClassName(RequiredLazyConfigConsumer::class);
+
+        self::assertIsUninitializedLazyProxy($consumer->config);
+        $this->expectException(DefinitionResolveException::class);
+        $this->expectExceptionMessageIsOrContains('the resolved value is null');
+
+        $consumer->config->value;
+    }
+
+    #[Test]
     public function throwsExplainableExceptionWhenBoundSubclassIsIncompatibleWithProxy(): void
     {
         $container = new Container(options: new DIOptions(autowire: true, lazy: true));
@@ -478,4 +603,50 @@ class LazyParentChild extends LazyParentBase {}
 class LazyParentConsumer
 {
     public function __construct(public LazyParentBase $base) {}
+}
+
+/**
+ * Configuration dependency for lazy resolution regression tests.
+ * Remove when those tests no longer need it.
+ */
+class LazyConfig
+{
+    public function __construct(public string $value = 'default') {}
+}
+
+/**
+ * Class-level lazy configuration for unresolved dependency tests.
+ * Remove when those tests no longer need it.
+ */
+#[Lazy]
+class LazyAttributedConfig
+{
+    public string $value = 'default';
+}
+
+/**
+ * Consumer with a default object for lazy resolution tests.
+ * Remove when those tests no longer need it.
+ */
+class LazyConfigConsumer
+{
+    public function __construct(public LazyConfig $config = new LazyConfig()) {}
+}
+
+/**
+ * Consumer with a required dependency for lazy resolution tests.
+ * Remove when those tests no longer need it.
+ */
+class RequiredLazyConfigConsumer
+{
+    public function __construct(public LazyConfig $config) {}
+}
+
+/**
+ * Consumer for testing fallback to a later union member.
+ * Remove when the union fallback test is removed.
+ */
+class LazyUnionConsumer
+{
+    public function __construct(public LazyConfig|StubLazyCounter $dependency) {}
 }
