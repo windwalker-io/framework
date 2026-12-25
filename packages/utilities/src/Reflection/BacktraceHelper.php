@@ -14,6 +14,8 @@ use Windwalker\Utilities\Utf8String;
  */
 class BacktraceHelper
 {
+    public static bool $hideArgs = true;
+
     public static function findCalled(string $class): ?array
     {
         $inClass = false;
@@ -78,24 +80,26 @@ class BacktraceHelper
         $trace['file'] ??= null;
         $trace['line'] ??= null;
 
-        foreach ((array) $trace['args'] as $arg) {
-            if (is_array($arg)) {
-                $arg = 'Array';
-            } elseif (is_object($arg)) {
-                $arg = new ReflectionClass($arg)->getShortName();
-            } elseif (is_string($arg)) {
-                if (Utf8String::strlen($arg) > 20) {
-                    $arg = Utf8String::substr($arg, 0, 20) . '...';
+        if (!static::$hideArgs) {
+            foreach ((array) $trace['args'] as $arg) {
+                if (is_array($arg)) {
+                    $arg = 'Array';
+                } elseif (is_object($arg)) {
+                    $arg = new ReflectionClass($arg)->getShortName();
+                } elseif (is_string($arg)) {
+                    if (Utf8String::strlen($arg) > 20) {
+                        $arg = Utf8String::substr($arg, 0, 20) . '...';
+                    }
+
+                    $arg = Str::surrounds($arg);
+                } elseif ($arg === null) {
+                    $arg = 'NULL';
+                } elseif (is_bool($arg)) {
+                    $arg = $arg ? 'TRUE' : 'FALSE';
                 }
 
-                $arg = Str::surrounds($arg);
-            } elseif ($arg === null) {
-                $arg = 'NULL';
-            } elseif (is_bool($arg)) {
-                $arg = $arg ? 'TRUE' : 'FALSE';
+                $args[] = $arg;
             }
-
-            $args[] = $arg;
         }
 
         $file = $trace['file'] ?? '';

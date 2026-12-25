@@ -45,33 +45,39 @@ class BacktraceHelperTest extends TestCase
     #[Test]
     public function normalizeBacktraceDescribesArgumentsByType(): void
     {
-        $frame = BacktraceHelper::normalizeBacktrace([
-            'file' => '/root/dir/File.php',
-            'line' => 12,
-            'class' => 'Foo\\Bar',
-            'type' => '->',
-            'function' => 'run',
-            'args' => [
-                [1],
-                new \ArrayObject(),
-                'short',
-                str_repeat('x', 30),
-                '中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文',
-                null,
-                true,
-                false,
-                5,
-            ],
-        ]);
+        BacktraceHelper::$hideArgs = false;
 
-        self::assertSame('/root/dir/File.php:12', $frame['file']);
-        self::assertSame('/root/dir/File.php', $frame['pathname']);
-        self::assertSame(12, $frame['line']);
-        self::assertSame(
-            'Foo\\Bar->run(Array, ArrayObject, "short", "' . str_repeat('x', 20) . '...", '
-            . '"' . str_repeat('中文', 10) . '...", NULL, TRUE, FALSE, 5)',
-            $frame['function']
-        );
+        try {
+            $frame = BacktraceHelper::normalizeBacktrace([
+                'file' => '/root/dir/File.php',
+                'line' => 12,
+                'class' => 'Foo\\Bar',
+                'type' => '->',
+                'function' => 'run',
+                'args' => [
+                    [1],
+                    new \ArrayObject(),
+                    'short',
+                    str_repeat('x', 30),
+                    '中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文',
+                    null,
+                    true,
+                    false,
+                    5,
+                ],
+            ]);
+
+            self::assertSame('/root/dir/File.php:12', $frame['file']);
+            self::assertSame('/root/dir/File.php', $frame['pathname']);
+            self::assertSame(12, $frame['line']);
+            self::assertSame(
+                'Foo\\Bar->run(Array, ArrayObject, "short", "' . str_repeat('x', 20) . '...", '
+                . '"' . str_repeat('中文', 10) . '...", NULL, TRUE, FALSE, 5)',
+                $frame['function']
+            );
+        } finally {
+            BacktraceHelper::$hideArgs = true;
+        }
     }
 
     #[Test]
@@ -83,6 +89,37 @@ class BacktraceHelperTest extends TestCase
         self::assertSame('foo()', $frame['function']);
         self::assertNull($frame['pathname']);
         self::assertNull($frame['line']);
+    }
+
+    #[Test]
+    public function normalizeBacktraceHidesAllArguments(): void
+    {
+        BacktraceHelper::$hideArgs = true;
+
+        $frame = BacktraceHelper::normalizeBacktrace([
+            'class' => 'Foo\\Bar',
+            'type' => '->',
+            'function' => 'run',
+            'args' => ['secret', [1, 2], new \ArrayObject()],
+        ]);
+
+        self::assertSame('Foo\\Bar->run()', $frame['function']);
+    }
+
+    #[Test]
+    public function normalizeBacktracesHideAllArguments(): void
+    {
+        BacktraceHelper::$hideArgs = true;
+
+        $frames = BacktraceHelper::normalizeBacktraces(
+            [
+                ['function' => 'a', 'args' => ['secret']],
+                ['function' => 'b', 'args' => [null, true]],
+            ]
+        );
+
+        self::assertSame('a()', $frames[0]['function']);
+        self::assertSame('b()', $frames[1]['function']);
     }
 
     #[Test]
@@ -115,13 +152,33 @@ class BacktraceHelperTest extends TestCase
     #[Test]
     public function traceAsStringFormatsIndexedLine(): void
     {
+        BacktraceHelper::$hideArgs = false;
+
+        try {
+            $line = BacktraceHelper::traceAsString(
+                7,
+                ['file' => '/root/a.php', 'line' => 1, 'function' => 'a', 'args' => [1]],
+                '/root'
+            );
+
+            self::assertSame('  7. a(1) ROOT/a.php:1', $line);
+        } finally {
+            BacktraceHelper::$hideArgs = true;
+        }
+    }
+
+    #[Test]
+    public function traceAsStringCanHideArguments(): void
+    {
+        BacktraceHelper::$hideArgs = true;
+
         $line = BacktraceHelper::traceAsString(
             7,
-            ['file' => '/root/a.php', 'line' => 1, 'function' => 'a', 'args' => [1]],
+            ['file' => '/root/a.php', 'line' => 1, 'function' => 'a', 'args' => ['secret']],
             '/root'
         );
 
-        self::assertSame('  7. a(1) ROOT/a.php:1', $line);
+        self::assertSame('  7. a() ROOT/a.php:1', $line);
     }
 
     #[Test]
