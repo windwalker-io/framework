@@ -18,6 +18,7 @@ $finder = Finder::create()
 
 return new Config()
     ->setRiskyAllowed(true)
+    ->setUnsupportedPhpVersionAllowed(true)
     ->setRules(
         [
             '@PER-CS' => true,
