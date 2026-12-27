@@ -9,6 +9,7 @@ use DomainException;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use RangeException;
@@ -21,6 +22,7 @@ use Windwalker\Http\File\HttpUploadStringFile;
 use Windwalker\Http\FormData;
 use Windwalker\Http\HttpClient;
 use Windwalker\Http\HttpClientOptions;
+use Windwalker\Http\HttpFactory;
 use Windwalker\Http\Request\Request;
 use Windwalker\Http\Response\HttpClientResponse;
 use Windwalker\Http\Response\JsonResponse;
@@ -30,6 +32,7 @@ use Windwalker\Http\Test\Transport\TestServerExistsTrait;
 use Windwalker\Http\Transport\CurlTransport;
 use Windwalker\Http\Transport\MultiCurlTransport;
 use Windwalker\Http\Transport\Options\TransportOptions;
+use Windwalker\Promise\Exception\UncaughtException;
 use Windwalker\Promise\Promise;
 use Windwalker\Stream\Stream;
 use Windwalker\Test\Traits\BaseAssertionTrait;
@@ -949,6 +952,86 @@ class HttpClientTest extends TestCase
             self::fail('Exception expected');
         } catch (HttpRequestException $e) {
             self::assertStringContainsString('http://example.com/fail', $e->toCurlCmd());
+        }
+    }
+
+    #[Test]
+    public function sendRequestAppliesBaseUriAndDefaultHeaders(): void
+    {
+        $client = $this->createClient([
+            'baseUri' => 'http://example.com/api/',
+            'headers' => ['X-Foo' => 'default', 'X-Bar' => 'default'],
+        ]);
+
+        $request = new HttpFactory()->createRequest('GET', '/search?url=http://foo.com')
+            ->withHeader('x-foo', 'custom');
+
+        $client->sendRequest($request);
+
+        $sent = $this->transport->request;
+
+        self::assertSame('http://example.com/api/search?url=http://foo.com', $sent->getRequestTarget());
+        self::assertSame('example.com', $sent->getUri()->getHost());
+        self::assertSame('custom', $sent->getHeaderLine('X-Foo'));
+        self::assertSame('default', $sent->getHeaderLine('X-Bar'));
+    }
+
+    #[Test]
+    public function sendRequestDoesNotApplyBaseUriToAbsoluteUri(): void
+    {
+        $client = $this->createClient(['baseUri' => 'http://example.com/api/']);
+
+        $client->sendRequest(new HttpFactory()->createRequest('GET', 'http://other.com/a'));
+
+        self::assertSame('other.com', $this->transport->request->getUri()->getHost());
+        self::assertSame('/a', $this->transport->request->getRequestTarget());
+    }
+
+    #[Test]
+    public function sendRequestAppliesClientOptionsAsTransportDefaults(): void
+    {
+        $client = $this->createClient([
+            'timeout' => 3,
+            'certpath' => '/path/to/ca.pem',
+            'verifyPeer' => false,
+            'userAgent' => 'Foo',
+            'transport' => ['timeout' => 10, 'followLocation' => false],
+        ]);
+
+        $client->sendRequest(new HttpFactory()->createRequest('GET', 'http://example.com'));
+
+        $options = $this->transport->receivedOptions;
+
+        self::assertSame(3, $options->timeout);
+        self::assertSame('/path/to/ca.pem', $options->certpath);
+        self::assertSame('Foo', $options->userAgent);
+        self::assertFalse($options->verifyPeer);
+        self::assertFalse($options->followLocation);
+    }
+
+    #[Test]
+    public function sendRequestTransportOptionsOverrideClientOptions(): void
+    {
+        $client = $this->createClient(['timeout' => 3]);
+
+        $client->sendRequest(
+            new HttpFactory()->createRequest('GET', 'http://example.com'),
+            ['timeout' => 7],
+        );
+
+        self::assertSame(7, $this->transport->receivedOptions->timeout);
+    }
+
+    #[Test]
+    public function sendAsyncRequestRejectsWithNetworkExceptionOnConnectionFailure(): void
+    {
+        $client = new HttpClient();
+
+        try {
+            $client->sendAsyncRequest($client::createRequest('GET', 'http://127.0.0.1:1/'))->wait();
+            self::fail('Exception expected');
+        } catch (UncaughtException $e) {
+            self::assertInstanceOf(NetworkExceptionInterface::class, $e->getPrevious());
         }
     }
 

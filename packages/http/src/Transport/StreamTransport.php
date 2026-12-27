@@ -9,7 +9,7 @@ use InvalidArgumentException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
-use UnexpectedValueException;
+use Windwalker\Http\Exception\HttpNetworkException;
 use Windwalker\Http\Exception\HttpRequestException;
 use Windwalker\Http\File\HttpUploadFileInterface;
 use Windwalker\Http\Helper\HeaderHelper;
@@ -82,6 +82,10 @@ class StreamTransport extends AbstractTransport
         $metadata = $stream->getMetadata();
 
         $stream->close();
+
+        if ($metadata['timed_out'] ?? false) {
+            throw new HttpNetworkException($request, 'Timed out while reading the response body.');
+        }
 
         if (isset($metadata['wrapper_data']['headers'])) {
             $headers = $metadata['wrapper_data']['headers'];
@@ -235,7 +239,11 @@ class StreamTransport extends AbstractTransport
         if (!$connection) {
             $error = error_get_last();
 
-            throw new HttpRequestException($error['message'] ?? 'Unknown error');
+            $message = $error['message'] ?? 'Unknown error';
+
+            throw static::isAbsoluteUrl($request->getRequestTarget())
+                ? new HttpNetworkException($request, $message)
+                : new HttpRequestException($message);
         }
 
         return new Stream($connection);
@@ -277,7 +285,7 @@ class StreamTransport extends AbstractTransport
             $response = $response->withStatus($code);
         } elseif (!$allowEmptyStatusCode) {
             // No valid response code was detected.
-            throw new UnexpectedValueException('No HTTP response code found.');
+            throw new HttpRequestException('No HTTP response code found.');
         }
         // Add the response headers to the response object.
         foreach ($headers as $header) {

@@ -10,6 +10,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use UnexpectedValueException;
+use Windwalker\Http\Exception\HttpNetworkException;
 use Windwalker\Http\Exception\HttpRequestException;
 use Windwalker\Http\File\HttpUploadFileInterface;
 use Windwalker\Http\Helper\HeaderHelper;
@@ -73,7 +74,7 @@ class CurlTransport extends AbstractTransport implements CurlTransportInterface
         }
 
         if ($error !== '' && !$options->ignoreCurlError) {
-            throw new HttpRequestException($error, $errno);
+            throw static::createCurlException($request, $error, $errno);
         }
 
         // Get the request information.
@@ -89,6 +90,36 @@ class CurlTransport extends AbstractTransport implements CurlTransportInterface
             (array) $headers,
             $options->allowEmptyStatusCode,
         );
+    }
+
+    /**
+     * Create the exception for a failed cURL transfer, network failures are reported as PSR-18 network errors.
+     */
+    public static function createCurlException(
+        RequestInterface $request,
+        string $error,
+        int $errno,
+    ): HttpRequestException {
+        $isNetworkError = in_array(
+            $errno,
+            [
+                CURLE_COULDNT_RESOLVE_PROXY,
+                CURLE_COULDNT_RESOLVE_HOST,
+                CURLE_COULDNT_CONNECT,
+                CURLE_PARTIAL_FILE,
+                CURLE_OPERATION_TIMEOUTED,
+                CURLE_SSL_CONNECT_ERROR,
+                CURLE_SSL_PEER_CERTIFICATE,
+                CURLE_GOT_NOTHING,
+                CURLE_SEND_ERROR,
+                CURLE_RECV_ERROR,
+            ],
+            true,
+        );
+
+        return $isNetworkError
+            ? new HttpNetworkException($request, $error, $errno)
+            : new HttpRequestException($error, $errno);
     }
 
     /**

@@ -8,11 +8,14 @@ use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\BeforeClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Windwalker\Http\Exception\HttpRequestException;
 use Windwalker\Http\Exception\HttpResponseSizeExceededException;
+use Windwalker\Http\HttpFactory;
 use Windwalker\Http\Request\Request;
 use Windwalker\Http\Transport\AbstractTransport;
 use Windwalker\Stream\Stream;
@@ -389,6 +392,43 @@ abstract class AbstractTransportTestCase extends TestCase
             '{"foo":"bar"}',
             trim(file_get_contents($dest)),
         );
+    }
+
+    #[Test]
+    public function requestWithUriTargetSendsSingleLeadingSlash(): void
+    {
+        $request = new HttpFactory()->createRequest('GET', static::getTestUrlFromConstant() . '/server?b=1');
+
+        $response = $this->instance->request($request);
+
+        $server = json_decode((string) $response->getBody(), true);
+
+        self::assertSame('/server?b=1', $server['REQUEST_URI']);
+    }
+
+    #[Test]
+    public function requestConnectionFailureThrowsNetworkException(): void
+    {
+        $request = new HttpFactory()->createRequest('GET', 'http://127.0.0.1:1/');
+
+        try {
+            $this->instance->request($request);
+            self::fail('Exception expected');
+        } catch (NetworkExceptionInterface $e) {
+            self::assertSame('http://127.0.0.1:1/', (string) $e->getRequest()->getUri());
+        }
+    }
+
+    #[Test]
+    #[TestWith(['/sleep'])]
+    #[TestWith(['/sleep-body'])]
+    public function requestTimeoutThrowsNetworkException(string $path): void
+    {
+        $request = new HttpFactory()->createRequest('GET', static::getTestUrlFromConstant() . $path);
+
+        $this->expectException(NetworkExceptionInterface::class);
+
+        $this->instance->request($request, ['timeout' => 1]);
     }
 
     protected static function getTestUrl(): Uri

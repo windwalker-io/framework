@@ -10,6 +10,8 @@ declare(strict_types=1);
  *   *    /json            – returns query-string params as JSON
  *   *    /auth            – returns HTTP Basic credentials as "user:pass"
  *   *    /server          – returns $_SERVER as JSON
+ *   *    /sleep           – responds after 2 seconds, for timeout tests
+ *   *    /sleep-body      – sends half of the body, then the rest after 2 seconds
  *   *    /                – echoes the raw request body (or POST fields)
  *   *    (anything else)  – 404 Not Found
  */
@@ -63,6 +65,28 @@ if ($requestPath === '/auth') {
 if ($requestPath === '/server') {
     header('Content-Type: application/json');
     echo json_encode($_SERVER);
+
+    return true;
+}
+
+// Slow endpoint – for timeout tests
+if ($requestPath === '/sleep') {
+    sleep(2);
+
+    header('Content-Type: text/plain');
+    echo 'awake';
+
+    return true;
+}
+
+// Slow body endpoint – headers arrive in time but the body does not
+if ($requestPath === '/sleep-body') {
+    header('Content-Type: text/plain');
+    header('Content-Length: 10');
+    echo 'awake';
+    flush();
+    sleep(2);
+    echo 'awake';
 
     return true;
 }

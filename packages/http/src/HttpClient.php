@@ -21,6 +21,7 @@ use Windwalker\Http\Helper\HeaderHelper;
 use Windwalker\Http\Request\Request;
 use Windwalker\Http\Response\HttpClientResponse;
 use Windwalker\Http\Stream\RequestBodyStream;
+use Windwalker\Http\Transport\AbstractTransport;
 use Windwalker\Http\Transport\AsyncTransportInterface;
 use Windwalker\Http\Transport\CurlTransport;
 use Windwalker\Http\Transport\MultiCurlTransport;
@@ -153,10 +154,14 @@ class HttpClient implements HttpClientInterface, AsyncHttpClientInterface
     /**
      * Send a request to remote.
      *
-     * @param  RequestInterface         $request           The Psr Request object.
-     * @param  array|HttpClientOptions  $transportOptions
+     * The client options are applied as defaults, headers already set on the request are not overridden.
+     *
+     * @param  RequestInterface        $request           The Psr Request object.
+     * @param  array|TransportOptions  $transportOptions
      *
      * @return  HttpClientResponse
+     *
+     * @throws  HttpRequestException
      */
     public function sendRequest(
         RequestInterface $request,
@@ -170,13 +175,63 @@ class HttpClient implements HttpClientInterface, AsyncHttpClientInterface
             throw new RangeException(get_class($transport) . ' driver not supported.');
         }
 
+        // Already merged means the request and options were prepared by request().
         if (!$transportOptions->optionMerged) {
-            $transportOptions = $transportOptions->withDefaults($this->options->transport, true);
-            $transportOptions->files ??= $this->options->files;
-            $transportOptions->files ??= $this->options->files;
+            $request = $this->applyRequestDefaults($request);
+            $transportOptions = $this->applyTransportDefaults($transportOptions);
         }
 
         return $transport->request($request, $transportOptions);
+    }
+
+    protected function applyRequestDefaults(RequestInterface $request): RequestInterface
+    {
+        foreach ($this->options->headers ?? [] as $name => $value) {
+            if (!$request->hasHeader((string) $name)) {
+                $request = $request->withHeader((string) $name, $value);
+            }
+        }
+
+        $baseUri = $this->getBaseUri();
+        $target = $request->getRequestTarget();
+
+        if ($baseUri !== '' && $request->getUri()->getHost() === '' && !AbstractTransport::isAbsoluteUrl($target)) {
+            $url = rtrim($baseUri, '/') . '/' . ltrim($target, '/');
+
+            $request = $request
+                ->withUri(new Uri($url), $request->hasHeader('Host'))
+                ->withRequestTarget($url);
+        }
+
+        return $request;
+    }
+
+    protected function applyTransportDefaults(TransportOptions $options): TransportOptions
+    {
+        $client = $this->options;
+
+        $defaults = TransportOptions::wrap($client->transport ?? [], true)
+            ->merge(
+                [
+                    'files' => $client->files,
+                    'timeout' => $client->timeout,
+                    'userAgent' => $client->userAgent,
+                    'certpath' => $client->certpath,
+                    'progress' => $client->progress,
+                    'maxResponseSize' => $client->maxResponseSize,
+                    'writeStream' => $client->writeStream,
+                    'writeHandler' => $client->writeHandler,
+                ],
+                ignoreNulls: true,
+            );
+
+        $merged = $options->withDefaults($defaults, true);
+
+        // These are not nullable, so disabling them on any level takes effect.
+        $merged->verifyPeer = $options->verifyPeer && $defaults->verifyPeer && $client->verifyPeer;
+        $merged->followLocation = $options->followLocation && $defaults->followLocation && $client->followLocation;
+
+        return $merged;
     }
 
     /**

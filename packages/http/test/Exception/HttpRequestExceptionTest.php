@@ -6,7 +6,9 @@ namespace Windwalker\Http\Test\Exception;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Windwalker\Http\Exception\HttpNetworkException;
 use Windwalker\Http\Exception\HttpRequestException;
+use Windwalker\Http\Request\Request;
 use Windwalker\Http\Response\Response;
 use Windwalker\Stream\Stream;
 
@@ -26,6 +28,18 @@ class HttpRequestExceptionTest extends TestCase
         self::assertSame($e, $new->getPrevious());
         self::assertSame($response, $new->response);
         self::assertNull($e->response);
+    }
+
+    #[Test]
+    public function withResponseKeepsRequestOfNetworkException(): void
+    {
+        $request = new Request();
+
+        $new = new HttpNetworkException($request, 'Boom', 7)->withResponse(new Response());
+
+        self::assertInstanceOf(HttpNetworkException::class, $new);
+        self::assertSame($request, $new->getRequest());
+        self::assertSame(7, $new->getCode());
     }
 
     #[Test]

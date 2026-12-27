@@ -10,7 +10,6 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Throwable;
-use Windwalker\Http\Exception\HttpRequestException;
 use Windwalker\Http\Response\HttpClientResponse;
 use Windwalker\Http\Transport\Options\CurlOptions;
 use Windwalker\Http\Transport\Options\TransportOptions;
@@ -38,6 +37,7 @@ class MultiCurlTransport implements AsyncTransportInterface
      *        handle: CurlHandle,
      *        promise: array{ 0: PromiseInterface, 1: callable, 2: callable },
      *        options: array,
+     *        request: RequestInterface,
      *        headers: array,
      *        content: StreamInterface
      *        }>
@@ -105,6 +105,7 @@ class MultiCurlTransport implements AsyncTransportInterface
             'handle' => $handle = $transport->createHandle($request, $options, $headers, $content),
             'promise' => $resolvers = Promise::withResolvers(),
             'options' => $options,
+            'request' => $request,
             'headers' => &$headers,
             'content' => $content,
         ];
@@ -170,6 +171,11 @@ class MultiCurlTransport implements AsyncTransportInterface
 
                     $transport = $this->getTransport();
 
+                    // With multi handles, curl_errno() is only set after curl_multi_info_read()
+                    while (curl_multi_info_read($mh)) {
+                        //
+                    }
+
                     foreach ($this->tasks as $task) {
                         $handle = $task['handle'];
                         /** @var CurlOptions $options */
@@ -191,7 +197,9 @@ class MultiCurlTransport implements AsyncTransportInterface
                             );
                             $taskResolve($res);
                         } else {
-                            $taskReject(new HttpRequestException($error, curl_errno($handle)));
+                            $taskReject(
+                                $transport::createCurlException($task['request'], $error, curl_errno($handle)),
+                            );
                         }
                     }
 
