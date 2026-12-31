@@ -757,39 +757,45 @@ class EntityMapperTest extends AbstractORMTestCase
     #[Test]
     public function syncOnlyDeletesRowsMatchingConditions()
     {
-        self::$orm->mapper(StubComment::class)
-            ->sync([], ['user_id' => 2, 'target_id' => 4], ['target_id']);
+        $this->rollbackAfter(function () {
+            self::$orm->mapper(StubComment::class)
+                ->sync([], ['user_id' => 2, 'target_id' => 4], ['target_id']);
 
-        self::assertEquals([11], $this->getCommentIdsOfTarget(4));
+            self::assertEquals([11], $this->getCommentIdsOfTarget(4));
+        });
     }
 
     #[Test]
     public function syncWithoutKeysOnlyDeletesRowsMatchingConditions()
     {
-        $mapper = self::$orm->mapper(StubKeylessComment::class);
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubKeylessComment::class);
 
-        $mapper->sync([], ['user_id' => 2, 'target_id' => 5], ['target_id']);
-        $mapper->sync(
-            [],
-            fn(Query $query) => $query->where('user_id', 2)->where('target_id', 10),
-            ['target_id']
-        );
+            $mapper->sync([], ['user_id' => 2, 'target_id' => 5], ['target_id']);
+            $mapper->sync(
+                [],
+                fn(Query $query) => $query->where('user_id', 2)->where('target_id', 10),
+                ['target_id']
+            );
 
-        self::assertEquals([13], $this->getCommentIdsOfTarget(5));
-        self::assertEquals([28], $this->getCommentIdsOfTarget(10));
+            self::assertEquals([13], $this->getCommentIdsOfTarget(5));
+            self::assertEquals([28], $this->getCommentIdsOfTarget(10));
+        });
     }
 
     #[Test]
     public function syncWithoutKeysGroupsOrConditions()
     {
-        try {
-            self::$orm->mapper(StubKeylessComment::class)
-                ->sync([['user_id' => 2]], ['id = 35 OR id = 36 OR id = 34'], ['user_id']);
-        } catch (InvalidArgumentException) {
-            // Kept rows cannot be updated without keys, but the deletes have already run.
-        }
+        $this->rollbackAfter(function () {
+            try {
+                self::$orm->mapper(StubKeylessComment::class)
+                    ->sync([['user_id' => 2]], ['id = 35 OR id = 36 OR id = 34'], ['user_id']);
+            } catch (InvalidArgumentException) {
+                // Kept rows cannot be updated without keys, but the deletes have already run.
+            }
 
-        self::assertEquals([35, 36], $this->getCommentIdsOfTarget(12));
+            self::assertEquals([35, 36], $this->getCommentIdsOfTarget(12));
+        });
     }
 
     protected function getCommentIdsOfTarget(int $targetId): array
