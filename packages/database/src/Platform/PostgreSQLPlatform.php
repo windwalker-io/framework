@@ -500,6 +500,17 @@ class PostgreSQLPlatform extends AbstractPlatform
         return $this;
     }
 
+    public function transactionCommit(bool $releaseConnection = true): static
+    {
+        if ($this->depth <= 1) {
+            parent::transactionCommit($releaseConnection);
+        } else {
+            $this->depth--;
+        }
+
+        return $this;
+    }
+
     /**
      * rollback
      *

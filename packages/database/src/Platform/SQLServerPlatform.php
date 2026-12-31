@@ -471,6 +471,8 @@ class SQLServerPlatform extends AbstractPlatform
     {
         if ($this->depth <= 1) {
             parent::transactionCommit($releaseConnection);
+        } else {
+            $this->depth--;
         }
 
         return $this;

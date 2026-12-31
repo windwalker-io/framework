@@ -97,6 +97,16 @@ abstract class AbstractPlatformTestCase extends AbstractDatabaseTestCase
         $result2 = static::$db->prepare('SELECT title FROM #__flower WHERE title = \'E\'')->result();
         $this->assertNotEquals('E', $result2);
 
+        // An inner commit must not commit the outer transaction.
+        $this->instance->transactionStart();
+        $this->instance->transactionStart();
+        static::$db->execute("INSERT INTO {$table} (title, meaning, params) VALUES ('F', '', '')");
+        $this->instance->transactionCommit();
+        $this->instance->transactionRollback();
+
+        self::assertFalse($this->instance->isInTransaction());
+        self::assertEmpty(static::$db->prepare('SELECT title FROM #__flower WHERE title = \'F\'')->result());
+
         static::dropAllTables();
         static::setupDatabase();
     }

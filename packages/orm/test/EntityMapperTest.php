@@ -26,6 +26,7 @@ use Windwalker\ORM\Test\Entity\StubArticle;
 use Windwalker\ORM\Test\Entity\StubComment;
 use Windwalker\ORM\Test\Entity\StubFlower;
 use Windwalker\ORM\Test\Entity\StubSakuraRoseMap;
+use Windwalker\ORM\Test\Entity\StubUuidBinMap;
 use Windwalker\Query\Wrapper\UuidBinWrapper;
 use Windwalker\Query\Wrapper\UuidWrapper;
 use Windwalker\Utilities\Arr;
@@ -971,22 +972,57 @@ class EntityMapperTest extends AbstractORMTestCase
     }
 
     #[Test]
+    public function syncWriteConditionsConvertUuidBin(): void
+    {
+        $mapper = self::$orm->mapper(StubUuidBinMap::class);
+        $uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+        $conditions = new \ReflectionMethod($mapper, 'removeTableAlias')->invoke(
+            $mapper,
+            ['uuid_map.owner' => $uuid, ['uuid_map.owner', $uuid], ['owner', 'in', [$uuid]]]
+        );
+
+        self::assertEquals(
+            [
+                ['owner', '=', new UuidBinWrapper($uuid)],
+                ['owner', new UuidBinWrapper($uuid)],
+                ['owner', 'in', [new UuidBinWrapper($uuid)]],
+            ],
+            $conditions
+        );
+    }
+
+    #[Test]
+    public function syncUpdateCannotLeaveConditionsWithoutKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = new ORM(self::$db)->mapper(StubSakuraRoseMap::class);
+            $mapper->on(BeforeUpdateWhereEvent::class, function (BeforeUpdateWhereEvent $event) {
+                $event->conditions = ['sakura_no' => 'S00002', 'rose_no' => 'R00004'];
+            });
+
+            $mapper->sync([['rose_no' => 'R00004', 'type' => 'west']], ['sakura_no' => 'S00001'], ['rose_no']);
+
+            self::assertEquals('north', $mapper->findResult('type', ['sakura_no' => 'S00002', 'rose_no' => 'R00004']));
+        });
+    }
+
+    #[Test]
     public function syncRollsBackWhenUpdateAffectsMultipleRowsWithoutKeys(): void
     {
         $this->rollbackAfter(function () {
             $mapper = new ORM(self::$db)->mapper(StubSakuraRoseMap::class);
             $conditions = ['sakura_no' => 'S00001'];
-            $mapper->on(BeforeUpdateWhereEvent::class, function (BeforeUpdateWhereEvent $event) {
-                // Also matches the row of S00002.
-                $event->conditions = ['rose_no' => 'R00004'];
+            $mapper->on(BeforeUpdateWhereEvent::class, function () use ($conditions, $mapper) {
+                // Another matched row appears after the check.
+                $mapper->createOne([...$conditions, 'rose_no' => 'R00099', 'type' => 'north']);
             });
 
             try {
-                $mapper->sync([['rose_no' => 'R00004', 'type' => 'west']], $conditions, ['rose_no']);
+                $mapper->sync([['type' => 'north', 'created' => '2030-01-01 00:00:00']], $conditions, ['type']);
                 self::fail('An update that affects multiple rows should be rejected.');
             } catch (InvalidArgumentException) {
                 self::assertEquals(6, $mapper->countColumn('rose_no', $conditions));
-                self::assertEquals('north', $mapper->findResult('type', ['sakura_no' => 'S00002', 'rose_no' => 'R00004']));
             }
         });
     }

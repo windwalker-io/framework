@@ -779,10 +779,12 @@ class EntityMapper implements EventAwareInterface
         array|object $source,
         mixed $conditions,
         ORMOptions|int $options,
-        bool $updateNulls
+        bool $updateNulls,
+        bool $single = false
     ): ?StatementInterface {
         $options = clone ORMOptions::wrap($options);
         $metadata = $this->getMetadata();
+        $required = $conditions;
 
         $data = $this->extract($source);
         $fields = array_keys($data);
@@ -804,12 +806,30 @@ class EntityMapper implements EventAwareInterface
             )
         );
         $options = $event->options;
+        $wheres = $this->conditionsToWheres($conditions = $event->conditions);
+
+        // A single row update can be narrowed by events, but cannot leave the required conditions.
+        if ($single) {
+            $eventWheres = $wheres;
+            $requiredWheres = $this->conditionsToWheres($required);
+            $wheres = [
+                static fn(Query $query) => $query->where($requiredWheres),
+                static fn(Query $query) => $query->where($eventWheres),
+            ];
+        }
 
         $statement = $this->getDb()->getWriter()->updateWhere(
             $metadata->getTableName(),
             $data = $event->data,
-            $this->conditionsToWheres($conditions = $event->conditions)
+            $wheres
         );
+
+        // Check before the after event, listeners may close the statement.
+        if ($single && $statement?->countAffected() > 1) {
+            throw new InvalidArgumentException(
+                'Compare keys match multiple rows and Entity has no keys when syncing data.'
+            );
+        }
 
         // Event
         $event = $this->emits(
@@ -1576,19 +1596,15 @@ class EntityMapper implements EventAwareInterface
                 if ($keys) {
                     $this->updateOne($keepItem, null, $options);
                 } else {
-                    $statement = $this->updateByConditions(
+                    // Rows can change after the check above, such as by events or other processes,
+                    // so this also rejects an update which affects multiple rows.
+                    $this->updateByConditions(
                         $keepItem,
                         $getWheres($keepItem),
                         $options,
-                        $options->updateNulls
+                        $options->updateNulls,
+                        true
                     );
-
-                    // Rows can change after the check above, such as by events or other processes.
-                    if ($statement?->countAffected() > 1) {
-                        throw new InvalidArgumentException(
-                            'Compare keys match multiple rows and Entity has no keys when syncing data.'
-                        );
-                    }
                 }
 
                 $keepItems[$k] = $this->toEntity($keepItem);
@@ -1689,9 +1705,15 @@ class EntityMapper implements EventAwareInterface
         // Use tuples, so that `alias.col` and `col` do not replace each other.
         foreach ($conditions as $key => $value) {
             if (!is_numeric($key)) {
-                $value = [$strip($key), '=', $value];
-            } elseif (is_array($value) && is_string($value[0] ?? null)) {
-                $value[0] = $strip($value[0]);
+                $value = [$key, '=', $value];
+            }
+
+            if (is_array($value) && count($value) >= 2 && is_string($value[0] ?? null)) {
+                $i = count($value) === 2 ? 1 : 2;
+                $column = $strip($value[0]);
+
+                // Writers do not convert values, such as UUIDBin, so convert them as reading does.
+                [$value[0], $value[$i]] = $this->handleConditionColumn($column, $value[$i]);
             }
 
             $result[] = $value;
