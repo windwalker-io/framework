@@ -53,6 +53,7 @@ final class PhpBuiltinTestServer
         }
 
         $this->process = new Process($cmd);
+        $this->process->disableOutput();
         $this->process->start();
 
         $this->registerCleanupHandlers();
@@ -139,10 +140,7 @@ final class PhpBuiltinTestServer
 
         do {
             if (!$this->process->isRunning()) {
-                throw new RuntimeException(
-                    'PHP built-in server process exited unexpectedly: '
-                    . $this->process->getErrorOutput(),
-                );
+                throw new RuntimeException('PHP built-in server process exited unexpectedly.');
             }
 
             $result = @file_get_contents($url, false, $context);

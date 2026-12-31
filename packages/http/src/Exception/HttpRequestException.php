@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Windwalker\Http\Exception;
 
 use Closure;
+use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use UnexpectedValueException;
@@ -14,7 +15,7 @@ use UnexpectedValueException;
  *
  * @since  3.5.2
  */
-class HttpRequestException extends UnexpectedValueException
+class HttpRequestException extends UnexpectedValueException implements ClientExceptionInterface
 {
     public protected(set) ?ResponseInterface $response = null;
 
@@ -26,7 +27,7 @@ class HttpRequestException extends UnexpectedValueException
 
     public function withResponse(ResponseInterface $response): static
     {
-        $new = new static($this->getMessage(), $this->getCode(), $this);
+        $new = $this->newInstance();
         $new->response = $response;
 
         if (isset($this->curlCmdCallback)) {
@@ -61,5 +62,10 @@ class HttpRequestException extends UnexpectedValueException
     public function toCurlCmd(): string
     {
         return ($this->curlCmdCallback)();
+    }
+
+    protected function newInstance(): static
+    {
+        return new static($this->getMessage(), $this->getCode(), $this);
     }
 }

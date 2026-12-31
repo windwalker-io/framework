@@ -20,6 +20,14 @@ abstract class AbstractTransport implements TransportInterface
     use OptionAccessTrait;
 
     /**
+     * Whether the string starts with a URL scheme, `://` appearing later (e.g. in query) does not count.
+     */
+    public static function isAbsoluteUrl(string $url): bool
+    {
+        return preg_match('#^[a-z][a-z\d+.\-]*://#i', $url) === 1;
+    }
+
+    /**
      * Send a request to the server and return a Response object with the response.
      *
      * @param  RequestInterface        $request  The request object to send.
@@ -31,15 +39,23 @@ abstract class AbstractTransport implements TransportInterface
      */
     public function request(RequestInterface $request, array|TransportOptions $options = []): HttpClientResponse
     {
-        $uri = (string) $request
-            ->getUri()
-            ?->withPath('')
-            ?->withQuery('')
-            ?->withFragment('');
+        $target = $request->getRequestTarget();
 
-        $uri .= $request->getRequestTarget();
+        // An absolute target is already the full URL.
+        if (!static::isAbsoluteUrl($target)) {
+            $base = (string) $request
+                ->getUri()
+                ?->withPath('')
+                ?->withQuery('')
+                ?->withFragment('');
 
-        $request = $request->withRequestTarget($uri);
+            // The base may or may not end with a slash, only keep one between base and target.
+            if ($base !== '') {
+                $target = rtrim($base, '/') . '/' . (str_starts_with($target, '/') ? substr($target, 1) : $target);
+            }
+        }
+
+        $request = $request->withRequestTarget($target);
 
         return $this->doRequest($request, $options);
     }
