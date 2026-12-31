@@ -628,10 +628,12 @@ class EntityMapper implements EventAwareInterface
             );
             $options = $event->options;
 
-            // Keys only locate the row, and the writer skips nulls if they should not be updated.
+            // Keys only locate the row. The writer skips arrays, objects, and nulls if not updating them.
             $hasChanges = array_any(
                 $event->data,
                 static fn($value, $field) => !in_array($field, (array) $condFields, true)
+                    && !is_array($value)
+                    && !is_object($value)
                     && ($updateNulls || $value !== null)
             );
 
@@ -770,13 +772,27 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
     ): ?StatementInterface {
+        return $this->updateByConditions($source, $conditions, $options, true);
+    }
+
+    protected function updateByConditions(
+        array|object $source,
+        mixed $conditions,
+        ORMOptions|int $options,
+        bool $updateNulls
+    ): ?StatementInterface {
         $options = clone ORMOptions::wrap($options);
         $metadata = $this->getMetadata();
 
         $data = $this->extract($source);
         $fields = array_keys($data);
-        $data = $this->castForSave($data, true, $this->toEntity($source));
+        $data = $this->castForSave($data, $updateNulls, $this->toEntity($source));
         $data = Arr::only($data, $fields);
+
+        // An empty string can also become null when casting.
+        if (!$updateNulls) {
+            $data = array_filter($data, static fn($value) => $value !== null);
+        }
 
         // Event
         $event = $this->emits(
@@ -1513,9 +1529,11 @@ class EntityMapper implements EventAwareInterface
         $keys = $this->getKeys();
 
         // Compare keys can also match rows outside the conditions.
+        // Writers do not alias the table, so the alias is removed from the column names.
+        $scope = $keys ? [] : $this->removeTableAlias($conditions);
         $getWheres = static fn(array $item) => $keys
             ? Arr::only($item, $keys)
-            : [static fn(Query $query) => $query->where($conditions), ...Arr::only($item, $compareKeys)];
+            : [static fn(Query $query) => $query->where($scope), ...Arr::only($item, $compareKeys)];
 
         // Event
 
@@ -1548,27 +1566,24 @@ class EntityMapper implements EventAwareInterface
         }
 
         // Create
-        $createItems = $this->createMultiple($createItems, $options);
+        if ($keys) {
+            $createItems = $this->createMultiple($createItems, $options);
+        }
 
         // Update
         foreach ($keepItems as $k => $keepItem) {
             if ($keys) {
                 $this->updateOne($keepItem, null, $options);
             } else {
-                $data = $keepItem;
-
-                if (!$options->updateNulls) {
-                    // An empty string can also become null when casting.
-                    $casted = $this->castForSave($keepItem, false, $this->toEntity($keepItem));
-                    $data = Arr::only($data, array_keys(array_filter($casted, static fn($value) => $value !== null)));
-                }
-
-                if ($data !== []) {
-                    $this->updateBulk($data, $getWheres($keepItem), $options);
-                }
+                $this->updateByConditions($keepItem, $getWheres($keepItem), $options, $options->updateNulls);
             }
 
             $keepItems[$k] = $this->toEntity($keepItem);
+        }
+
+        // Without keys, updates match by values, so they must not see the new rows.
+        if (!$keys) {
+            $createItems = $this->createMultiple($createItems, $options);
         }
 
         // Event
@@ -1640,6 +1655,26 @@ class EntityMapper implements EventAwareInterface
             },
             Arr::only($item, $compareKeys)
         );
+    }
+
+    protected function removeTableAlias(array|\Closure $conditions): array|\Closure
+    {
+        if ($conditions instanceof \Closure) {
+            return $conditions;
+        }
+
+        $prefix = $this->getMetadata()->getTableAlias() . '.';
+        $result = [];
+
+        foreach ($conditions as $key => $value) {
+            if (is_string($key) && str_starts_with($key, $prefix)) {
+                $key = substr($key, strlen($prefix));
+            }
+
+            $result[$key] = $value;
+        }
+
+        return $result;
     }
 
     public function increment(

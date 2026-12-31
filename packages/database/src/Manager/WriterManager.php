@@ -157,7 +157,7 @@ class WriterManager
         // Iterate over the object variables to build the query fields/value pairs.
         foreach ($item as $k => $v) {
             if (is_array($v) || is_object($v)) {
-                if ($options['toJson']) {
+                if ($options['toJson'] ?? false) {
                     // To JSON
                     $v = json_encode($v, JSON_THROW_ON_ERROR);
                 } else {

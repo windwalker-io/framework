@@ -823,7 +823,7 @@ class EntityMapperTest extends AbstractORMTestCase
     }
 
     #[Test]
-    public function syncWritesEmptyStringToNullableColumnOnlyWithOption(): void
+    public function syncConvertsEmptyStringToNullOnlyWithUpdateNulls(): void
     {
         $this->rollbackAfter(function () {
             $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
@@ -854,6 +854,43 @@ class EntityMapperTest extends AbstractORMTestCase
             } catch (InvalidArgumentException) {
                 self::assertEquals(2, $mapper->countColumn('type', $conditions));
             }
+        });
+    }
+
+    #[Test]
+    public function syncDoesNotUpdateCreatedRowsWithoutKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001', 'rose_no' => ['R00004', 'R00099']];
+
+            $mapper->sync(
+                [
+                    ['sakura_no' => 'S00001', 'rose_no' => 'R00004', 'type' => 'north'],
+                    ['sakura_no' => 'S00001', 'rose_no' => 'R00099', 'type' => 'NORTH'],
+                ],
+                $conditions,
+                ['type']
+            );
+
+            self::assertEquals(
+                ['R00004', 'R00099'],
+                $mapper->select('rose_no')->where($conditions)->order('rose_no')->loadColumn()->dump()
+            );
+        });
+    }
+
+    #[Test]
+    public function updateOneSkipsValuesThatWriterCannotWrite(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = new ORM(self::$db)->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001', 'rose_no' => 'R00004'];
+            $mapper->on(BeforeStoreEvent::class, function (BeforeStoreEvent $event) use ($conditions) {
+                $event->data = [...$conditions, 'type' => ['west']];
+            });
+
+            self::assertNull($mapper->updateOne([...$conditions, 'type' => 'west'], array_keys($conditions)));
         });
     }
 
@@ -893,6 +930,7 @@ class EntityMapperTest extends AbstractORMTestCase
     {
         yield 'array' => [['sakura_no' => 'S00001']];
         yield 'raw' => [["sakura_no = 'S00001' OR sakura_no = 'S00099'"]];
+        yield 'alias' => [['sakura_rose_map.sakura_no' => 'S00001']];
     }
 
     #[Test]
