@@ -12,6 +12,8 @@ enum Atom
     case Empty;
     case Full;
     case None;
+
+    case Null;
     case All;
     case NoAction;
     case Undefined;

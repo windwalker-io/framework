@@ -24,6 +24,7 @@ class Symbol
     public const Atom EMPTY = Atom::Empty;
     public const Atom FULL = Atom::Full;
     public const Atom NONE = Atom::None;
+    public const Atom NULL = Atom::Null;
     public const Atom ALL = Atom::All;
     public const Atom NO_ACTION = Atom::NoAction;
     public const Atom UNDEFINED = Atom::Undefined;
