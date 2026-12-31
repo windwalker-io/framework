@@ -13,7 +13,9 @@ use UnexpectedValueException;
 use Windwalker\Http\Factory\ServerRequestFactory;
 use Windwalker\Http\Request\RequestBaseUri;
 use Windwalker\Http\Request\ServerRequest;
+use Windwalker\Http\SafeJson;
 use Windwalker\Http\UploadedFile;
+use Windwalker\Stream\PhpInputStream;
 use Windwalker\Stream\Stream;
 use Windwalker\Uri\Uri;
 
@@ -462,6 +464,50 @@ class ServerRequestFactoryTest extends TestCase
         self::assertSame('text/plain', $request->getHeaderLine('content-type'));
         self::assertSame('example.com:8443', $request->getHeaderLine('host'));
         self::assertSame('PUT', $request->getServerParams()['REQUEST_METHOD']);
+    }
+
+    #[Test]
+    #[DataProvider('queryMethodBodyProvider')]
+    public function createFromGlobalsParsesQueryMethodBody(string $type, string $body): void
+    {
+        $original = PhpInputStream::getInstance();
+
+        PhpInputStream::$instance = new class ($body) extends PhpInputStream {
+            public function __construct(private readonly string $body)
+            {
+                parent::__construct();
+            }
+
+            public function __toString(): string
+            {
+                return $this->body;
+            }
+        };
+
+        try {
+            $request = ServerRequestFactory::createFromGlobals(
+                ['REQUEST_METHOD' => 'QUERY', 'CONTENT_TYPE' => $type],
+            );
+        } finally {
+            PhpInputStream::$instance = $original;
+        }
+
+        $parsed = $request->getParsedBody();
+
+        self::assertSame('QUERY', $request->getMethod());
+        self::assertSame('bar', $parsed instanceof SafeJson ? $parsed['foo'] : ($parsed['foo'] ?? null));
+    }
+
+    public static function queryMethodBodyProvider(): array
+    {
+        return [
+            'json' => ['application/json', '{"foo":"bar"}'],
+            'urlencoded' => ['application/x-www-form-urlencoded', 'foo=bar'],
+            'multipart' => [
+                'multipart/form-data; boundary=xyz',
+                "--xyz\r\nContent-Disposition: form-data; name=\"foo\"\r\n\r\nbar\r\n--xyz--\r\n",
+            ],
+        ];
     }
 
     #[Test]
