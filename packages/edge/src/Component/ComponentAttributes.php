@@ -7,8 +7,8 @@ namespace Windwalker\Edge\Component;
 use ArrayAccess;
 use ArrayIterator;
 use IteratorAggregate;
+use LogicException;
 use Windwalker\Data\Collection;
-use Windwalker\Edge\Exception\EdgeException;
 use Windwalker\Utilities\Arr;
 use Windwalker\Utilities\Cache\RuntimeCacheTrait;
 use Windwalker\Utilities\StrNormalize;
@@ -56,12 +56,12 @@ class ComponentAttributes implements ArrayAccess, IteratorAggregate
     /**
      * Components expose Collection, but `windwalker/data` is an optional dependency of Edge.
      *
-     * @throws  EdgeException
+     * @throws  LogicException
      */
     public static function assertDataPackageInstalled(): void
     {
         if (!class_exists(Collection::class)) {
-            throw new EdgeException('Please install `windwalker/data` to use Edge components.', 0);
+            throw new LogicException('Please install `windwalker/data` to use Edge components.');
         }
     }
 
