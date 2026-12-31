@@ -7,7 +7,9 @@ namespace Windwalker\Database\Test\Manager;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Windwalker\Database\Manager\WriterManager;
+use Windwalker\Database\RowScope;
 use Windwalker\Database\Test\AbstractDatabaseTestCase;
 
 use function Windwalker\raw;
@@ -335,9 +337,37 @@ abstract class AbstractWriterManagerTestCase extends AbstractDatabaseTestCase
         self::assertSame(1, $this->writer->countAffected());
         self::assertSame(1, $this->countRows());
 
-        $this->writer->delete('writer_items');
+        $this->writer->delete('writer_items', RowScope::ALL);
 
         self::assertSame(0, $this->countRows());
+    }
+
+    #[Test]
+    #[TestWith([[]])]
+    #[TestWith([null])]
+    public function updateWhereRejectsEmptyConditions(?array $conditions): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->writer->updateWhere('writer_items', ['state' => 9], $conditions);
+    }
+
+    #[Test]
+    public function deleteRejectsEmptyConditions(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->writer->delete('writer_items');
+    }
+
+    #[Test]
+    public function updateWhereAllRows(): void
+    {
+        $this->seed();
+
+        $this->writer->updateWhere('writer_items', ['state' => 9], RowScope::ALL);
+
+        self::assertSame(2, $this->writer->countAffected());
     }
 
     #[Test]

@@ -14,6 +14,7 @@ use Windwalker\Data\Collection;
 use Windwalker\Database\DatabaseAdapter;
 use Windwalker\Database\Event\HydrateEvent;
 use Windwalker\Database\Hydrator\FieldHydratorInterface;
+use Windwalker\Database\RowScope;
 use Windwalker\Event\EventAwareInterface;
 use Windwalker\Event\EventAwareTrait;
 use Windwalker\ORM\Attributes\AutoIncrement;
@@ -60,6 +61,11 @@ class ORM implements EventAwareInterface
     use AttributesAwareTrait;
     use EntityMapperConstantsTrait;
     use ORMProxyTrait;
+
+    /**
+     * Conditions to affect all rows.
+     */
+    public const RowScope ALL = RowScope::ALL;
 
     protected ?FieldHydratorInterface $hydrator = null;
 

@@ -15,6 +15,7 @@ use Windwalker\ORM\Attributes\Watch;
 use Windwalker\ORM\EntityMapper;
 use Windwalker\ORM\Event\WatchEvent;
 use Windwalker\ORM\Exception\OptimisticLockException;
+use Windwalker\ORM\ORM;
 use Windwalker\ORM\ORMOptions;
 use Windwalker\ORM\Test\Entity\Lock\StubBookLockHash;
 use Windwalker\ORM\Test\Entity\Lock\StubBookLockUpdated;
@@ -1202,6 +1203,63 @@ class EntityMapperTest extends AbstractORMTestCase
         self::assertStringContainsString('INSERT', (string) $this->instance->insert());
         self::assertStringContainsString('UPDATE', (string) $this->instance->update());
         self::assertStringContainsString('DELETE', (string) $this->instance->delete());
+    }
+
+    /**
+     * @param  \Closure(EntityMapper): mixed  $operation
+     */
+    #[Test]
+    #[DataProvider('emptyConditionsProvider')]
+    public function writingWithEmptyConditionsIsRejected(\Closure $operation): void
+    {
+        $this->rollbackAfter(function () use ($operation) {
+            $count = $this->instance->countColumn('id');
+
+            try {
+                $operation($this->instance);
+                self::fail('Empty conditions should be rejected.');
+            } catch (InvalidArgumentException) {
+                self::assertSame($count, $this->instance->countColumn('id'));
+            }
+        });
+    }
+
+    public static function emptyConditionsProvider(): array
+    {
+        return [
+            'updateBulk' => [static fn(EntityMapper $m) => $m->updateBulk(['state' => 1], [])],
+            'updateBatch' => [static fn(EntityMapper $m) => $m->updateBatch(['state' => 1], [])],
+            'deleteBulk' => [static fn(EntityMapper $m) => $m->deleteBulk([])],
+            'deleteBatch' => [static fn(EntityMapper $m) => $m->deleteBatch([])],
+            'deleteOne' => [static fn(EntityMapper $m) => $m->deleteOne([])],
+            'flush' => [static fn(EntityMapper $m) => $m->flush([['title' => 'A']], [])],
+            'sync' => [static fn(EntityMapper $m) => $m->sync([['title' => 'A']], [])],
+            'increment' => [static fn(EntityMapper $m) => $m->increment('state', [])],
+            'decrementOrCreate' => [static fn(EntityMapper $m) => $m->decrementOrCreate('state', [])],
+        ];
+    }
+
+    #[Test]
+    public function rowScopeAllWritesEveryRow(): void
+    {
+        $this->rollbackAfter(function () {
+            $count = $this->instance->countColumn('id');
+
+            $this->instance->updateBulk(['state' => 7], ORM::ALL);
+
+            self::assertSame($count, $this->instance->countColumn('id', ['state' => 7]));
+
+            $items = $this->instance->findList(ORM::ALL)->all()->dump(true);
+            $items[0]['title'] = 'Synced';
+
+            $this->instance->sync([$items[0]], ORM::ALL);
+
+            self::assertSame(['Synced'], $this->instance->findColumn('title')->dump());
+
+            $this->instance->deleteBulk(ORM::ALL);
+
+            self::assertSame(0, (int) $this->instance->countColumn('id'));
+        });
     }
 
     private function rollbackAfter(callable $callback): void

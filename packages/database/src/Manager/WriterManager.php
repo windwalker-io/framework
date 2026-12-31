@@ -12,6 +12,7 @@ use RuntimeException;
 use Windwalker\Database\DatabaseAdapter;
 use Windwalker\Database\Driver\StatementInterface;
 use Windwalker\Database\Platform\AbstractPlatform;
+use Windwalker\Database\RowScope;
 use Windwalker\Query\Query;
 use Windwalker\Utilities\Arr;
 use Windwalker\Utilities\TypeCast;
@@ -497,13 +498,18 @@ class WriterManager
      * @param  mixed   $conditions  Where conditions, you can use array or Compare object.
      *                              Example:
      *                              - `['id' => 5]` => id = 5
+     *                              - `RowScope::ALL` => all rows
      *
      * @param  array{filterFields?: bool}  $options
      *
      * @return  StatementInterface|null
+     *
+     * @throws  InvalidArgumentException  If conditions is empty array or NULL.
      */
     public function updateWhere(string $table, array $data, $conditions = [], array $options = []): ?StatementInterface
     {
+        $this->assertConditionsNotEmpty($conditions);
+
         $options = array_merge(
             [
                 'filterFields' => false,
@@ -514,7 +520,9 @@ class WriterManager
         $query = $this->db->getQuery(true);
 
         // Build conditions
-        $query = Query::convertAllToWheres($query, $conditions);
+        if ($conditions !== RowScope::ALL) {
+            $query = Query::convertAllToWheres($query, $conditions);
+        }
 
         // Build update values.
         if ($options['filterFields']) {
@@ -537,21 +545,36 @@ class WriterManager
     /**
      * delete
      *
-     * @param  string  $table
-     * @param  array   $conditions
+     * @param  string          $table
+     * @param  array|RowScope  $conditions  Use `RowScope::ALL` to delete all rows.
      *
      * @return  StatementInterface
+     *
+     * @throws  InvalidArgumentException  If conditions is empty array.
      */
-    public function delete(string $table, array $conditions = []): StatementInterface
+    public function delete(string $table, array|RowScope $conditions = []): StatementInterface
     {
+        $this->assertConditionsNotEmpty($conditions);
+
         $query = $this->db->getQuery(true);
 
         // Conditions.
-        $query = Query::convertAllToWheres($query, $conditions);
+        if ($conditions !== RowScope::ALL) {
+            $query = Query::convertAllToWheres($query, $conditions);
+        }
 
         $query->delete($table);
 
         return $this->execute($query);
+    }
+
+    protected function assertConditionsNotEmpty(mixed $conditions): void
+    {
+        if ($conditions === [] || $conditions === null) {
+            throw new InvalidArgumentException(
+                'Empty conditions would affect all rows, use RowScope::ALL if this is intended.'
+            );
+        }
     }
 
     /**

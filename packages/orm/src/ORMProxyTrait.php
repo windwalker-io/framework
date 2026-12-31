@@ -10,7 +10,7 @@ use Windwalker\Database\Driver\StatementInterface;
 use Windwalker\Utilities\Wrapper\RawWrapper;
 
 /**
- * @psalm-type Conditions = array|int|string|\Closure|null
+ * @psalm-type Conditions = array|int|string|\Closure|\Windwalker\Database\RowScope|null
  *
  * @internal
  */

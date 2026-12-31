@@ -36,6 +36,7 @@ use Windwalker\ORM\Event\{AbstractEntityEvent,
     BeforeStoreEvent,
     BeforeUpdateWhereEvent,
     EnergizeEvent};
+use Windwalker\Database\RowScope;
 use Windwalker\ORM\Exception\OptimisticLockException;
 use Windwalker\ORM\Hydrator\EntityHydrator;
 use Windwalker\ORM\Iterator\ResultIterator;
@@ -62,7 +63,7 @@ use function Windwalker\try_wrap_uuid;
  *
  * @template T
  *
- * @psalm-type Conditions = array|int|string|\Closure|null
+ * @psalm-type Conditions = array|int|string|\Closure|RowScope|null
  */
 class EntityMapper implements EventAwareInterface
 {
@@ -761,6 +762,8 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
     ): ?StatementInterface {
+        $this->assertConditionsNotEmpty($conditions);
+
         $options = clone ORMOptions::wrap($options);
         $metadata = $this->getMetadata();
 
@@ -783,7 +786,7 @@ class EntityMapper implements EventAwareInterface
         $statement = $this->getDb()->getWriter()->updateWhere(
             $metadata->getTableName(),
             $data = $event->data,
-            $this->conditionsToWheres($conditions = $event->conditions)
+            $this->toWriterConditions($conditions = $event->conditions)
         );
 
         // Event
@@ -814,6 +817,8 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
     ): array {
+        $this->assertConditionsNotEmpty($conditions);
+
         $options = clone ORMOptions::wrap($options);
 
         $dataToSave = $this->extract($data);
@@ -1174,6 +1179,8 @@ class EntityMapper implements EventAwareInterface
             $conditions = Arr::only($this->extract($conditions), $this->getKeys());
         }
 
+        $this->assertConditionsNotEmpty($conditions);
+
         $conditions = $this->conditionsToWheres($conditions);
 
         // Event
@@ -1247,6 +1254,8 @@ class EntityMapper implements EventAwareInterface
             }
         }
 
+        $this->assertConditionsNotEmpty($conditions);
+
         $keys = $this->getKeys();
 
         if (!$keys) {
@@ -1271,7 +1280,7 @@ class EntityMapper implements EventAwareInterface
             $handleRelations = true;
 
             if (!$keys) {
-                $conditions = $this->conditionsToWheres($item);
+                $conditions = $this->toWriterConditions($item);
                 $data = [];
                 $entity = null;
                 $handleRelations = false;
@@ -1340,10 +1349,12 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions,
         ORMOptions|int $options = new ORMOptions()
     ): iterable {
+        $this->assertConditionsNotEmpty($conditions);
+
         $options = clone ORMOptions::wrap($options);
 
         // Handling conditions
-        $conditions = $this->conditionsToWheres($conditions);
+        $conditions = $this->toWriterConditions($conditions);
 
         // Event
         $options->ignoreEvents = true;
@@ -1488,7 +1499,16 @@ class EntityMapper implements EventAwareInterface
         ?array $compareKeys = null,
         ORMOptions|int $options = new ORMOptions()
     ): array {
+        $this->assertConditionsNotEmpty($conditions);
+
         $options = clone ORMOptions::wrap($options);
+
+        // All rows have no condition columns to compare, so compare by keys.
+        if ($conditions === RowScope::ALL) {
+            $compareKeys ??= $this->getKeys() ?: throw new InvalidArgumentException(
+                'Compare keys are required to sync all rows since Entity has no keys.'
+            );
+        }
 
         // Handling conditions
         $metadata = $this->getMetadata();
@@ -1629,6 +1649,8 @@ class EntityMapper implements EventAwareInterface
             throw new InvalidArgumentException('Increment value should be positive number.');
         }
 
+        $this->assertConditionsNotEmpty($conditions);
+
         $this->orm->transaction(
             function () use ($options, $num, $fields, $initData, $conditions) {
                 $this->findOneOrCreate(
@@ -1666,6 +1688,8 @@ class EntityMapper implements EventAwareInterface
             throw new InvalidArgumentException('Increment value should be positive number.');
         }
 
+        $this->assertConditionsNotEmpty($conditions);
+
         $this->orm->transaction(
             function () use ($options, $num, $fields, $initData, $conditions) {
                 $this->findOneOrCreate(
@@ -1694,6 +1718,8 @@ class EntityMapper implements EventAwareInterface
         }
 
         $fields = (array) $fields;
+
+        $this->assertConditionsNotEmpty($conditions);
 
         $this->getDb()->transaction(
             function () use ($num, $options, $fields, $conditions) {
@@ -1959,8 +1985,32 @@ class EntityMapper implements EventAwareInterface
         return $this->getORM()->extractField($entity, $field);
     }
 
+    /**
+     * Guard the methods which update or delete rows.
+     */
+    protected function assertConditionsNotEmpty(mixed $conditions): void
+    {
+        if ($conditions === []) {
+            throw new InvalidArgumentException(
+                'Empty conditions would affect all rows, use ORM::ALL if this is intended.'
+            );
+        }
+    }
+
+    /**
+     * WriterManager requires RowScope::ALL to be kept instead of converting to empty wheres.
+     */
+    protected function toWriterConditions(mixed $conditions): array|\Closure|RowScope
+    {
+        return $conditions === RowScope::ALL ? $conditions : $this->conditionsToWheres($conditions);
+    }
+
     public function conditionsToWheres(mixed $conditions): array|\Closure
     {
+        if ($conditions === RowScope::ALL) {
+            return [];
+        }
+
         if ($conditions instanceof \Closure) {
             return $conditions;
         }
