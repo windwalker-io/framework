@@ -45,6 +45,7 @@ use Windwalker\Query\Exception\NoResultException;
 use Windwalker\Query\Query;
 use Windwalker\Utilities\Arr;
 use Windwalker\Utilities\Assert\TypeAssert;
+use Windwalker\Utilities\Atom;
 use Windwalker\Utilities\Attributes\AttributesAccessor;
 use Windwalker\Utilities\Reflection\ReflectAccessor;
 use Windwalker\Utilities\TypeCast;
@@ -62,7 +63,7 @@ use function Windwalker\try_wrap_uuid;
  *
  * @template T
  *
- * @psalm-type Conditions = array|int|string|\Closure|null
+ * @psalm-type Conditions = array|int|string|\Closure|Atom|null
  */
 class EntityMapper implements EventAwareInterface
 {
@@ -756,7 +757,7 @@ class EntityMapper implements EventAwareInterface
         array|object $source,
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
-    ): StatementInterface {
+    ): ?StatementInterface {
         return $this->updateBulk($source, $conditions, $options);
     }
 
@@ -778,6 +779,10 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
     ): ?StatementInterface {
+        if ($conditions === []) {
+            return null;
+        }
+
         $options = clone ORMOptions::wrap($options);
         $metadata = $this->getMetadata();
 
@@ -800,7 +805,7 @@ class EntityMapper implements EventAwareInterface
         $statement = $this->getDb()->getWriter()->updateWhere(
             $metadata->getTableName(),
             $data = $event->data,
-            $this->conditionsToWheres($conditions = $event->conditions)
+            $this->toWriterConditions($conditions = $event->conditions)
         );
 
         // Event
@@ -831,6 +836,10 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
     ): array {
+        if ($conditions === []) {
+            return [];
+        }
+
         $options = clone ORMOptions::wrap($options);
 
         $dataToSave = $this->extract($data);
@@ -1191,12 +1200,14 @@ class EntityMapper implements EventAwareInterface
             $conditions = Arr::only($this->extract($conditions), $this->getKeys());
         }
 
+        $isEmpty = $conditions === [];
         $conditions = $this->conditionsToWheres($conditions);
 
         // Event
 
         $statement = $this->delete()
             ->where($conditions)
+            ->tapIf($isEmpty, static fn(Query $query) => $query->whereRaw('1 = 0'))
             ->execute();
 
         // Event
@@ -1264,6 +1275,10 @@ class EntityMapper implements EventAwareInterface
             }
         }
 
+        if ($conditions === []) {
+            return;
+        }
+
         $keys = $this->getKeys();
 
         if (!$keys) {
@@ -1288,7 +1303,7 @@ class EntityMapper implements EventAwareInterface
             $handleRelations = true;
 
             if (!$keys) {
-                $conditions = $this->conditionsToWheres($item);
+                $conditions = $this->toWriterConditions($item);
                 $data = [];
                 $entity = null;
                 $handleRelations = false;
@@ -1357,10 +1372,14 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions,
         ORMOptions|int $options = new ORMOptions()
     ): iterable {
+        if ($conditions === []) {
+            return [];
+        }
+
         $options = clone ORMOptions::wrap($options);
 
         // Handling conditions
-        $conditions = $this->conditionsToWheres($conditions);
+        $conditions = $this->toWriterConditions($conditions);
 
         // Event
         $options->ignoreEvents = true;
@@ -1505,7 +1524,21 @@ class EntityMapper implements EventAwareInterface
         ?array $compareKeys = null,
         ORMOptions|int $options = new ORMOptions()
     ): array {
+        if ($conditions === []) {
+            return [[], [], []];
+        }
+
         $options = clone ORMOptions::wrap($options);
+
+        // Empty compare keys would match every row and delete nothing.
+        $compareKeys = $compareKeys ?: null;
+
+        // All rows have no condition columns to compare, so compare by keys.
+        if ($conditions === Atom::All) {
+            $compareKeys ??= $this->getKeys() ?: throw new InvalidArgumentException(
+                'Compare keys are required to sync all rows since Entity has no keys.'
+            );
+        }
 
         // Handling conditions
         $metadata = $this->getMetadata();
@@ -1705,6 +1738,10 @@ class EntityMapper implements EventAwareInterface
             throw new InvalidArgumentException('Increment value should be positive number.');
         }
 
+        if ($conditions === []) {
+            return;
+        }
+
         $this->orm->transaction(
             function () use ($options, $num, $fields, $initData, $conditions) {
                 $this->findOneOrCreate(
@@ -1742,6 +1779,10 @@ class EntityMapper implements EventAwareInterface
             throw new InvalidArgumentException('Increment value should be positive number.');
         }
 
+        if ($conditions === []) {
+            return;
+        }
+
         $this->orm->transaction(
             function () use ($options, $num, $fields, $initData, $conditions) {
                 $this->findOneOrCreate(
@@ -1770,6 +1811,10 @@ class EntityMapper implements EventAwareInterface
         }
 
         $fields = (array) $fields;
+
+        if ($conditions === []) {
+            return;
+        }
 
         $this->getDb()->transaction(
             function () use ($num, $options, $fields, $conditions) {
@@ -2035,8 +2080,20 @@ class EntityMapper implements EventAwareInterface
         return $this->getORM()->extractField($entity, $field);
     }
 
+    /**
+     * WriterManager requires Symbol::ALL to be kept instead of converting to empty wheres.
+     */
+    protected function toWriterConditions(mixed $conditions): array|\Closure|Atom
+    {
+        return $conditions === Atom::All ? $conditions : $this->conditionsToWheres($conditions);
+    }
+
     public function conditionsToWheres(mixed $conditions): array|\Closure
     {
+        if ($conditions === Atom::All) {
+            return [];
+        }
+
         if ($conditions instanceof \Closure) {
             return $conditions;
         }

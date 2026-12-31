@@ -16,6 +16,7 @@ use Windwalker\ORM\Attributes\Watch;
 use Windwalker\ORM\EntityMapper;
 use Windwalker\ORM\Event\WatchEvent;
 use Windwalker\ORM\Exception\OptimisticLockException;
+use Windwalker\ORM\ORM;
 use Windwalker\ORM\ORMOptions;
 use Windwalker\ORM\Test\Entity\Lock\StubBookLockHash;
 use Windwalker\ORM\Test\Entity\Lock\StubBookLockUpdated;
@@ -1325,6 +1326,130 @@ class EntityMapperTest extends AbstractORMTestCase
         self::assertStringContainsString('INSERT', (string) $this->instance->insert());
         self::assertStringContainsString('UPDATE', (string) $this->instance->update());
         self::assertStringContainsString('DELETE', (string) $this->instance->delete());
+    }
+
+    /**
+     * @param  \Closure(EntityMapper): mixed  $operation
+     */
+    #[Test]
+    #[DataProvider('emptyConditionsProvider')]
+    public function writingWithEmptyConditionsDoesNothing(\Closure $operation): void
+    {
+        $this->rollbackAfter(function () use ($operation) {
+            $rows = $this->instance->findList()->all()->dump(true);
+
+            $operation($this->instance);
+
+            self::assertEquals($rows, $this->instance->findList()->all()->dump(true));
+        });
+    }
+
+    public static function emptyConditionsProvider(): array
+    {
+        return [
+            'updateBulk' => [static fn(EntityMapper $m) => $m->updateBulk(['state' => 1], [])],
+            'updateWhere' => [static fn(EntityMapper $m) => $m->updateWhere(['state' => 1], [])],
+            'ORM::updateWhere' => [
+                static fn(EntityMapper $m) => $m->getORM()->updateWhere(
+                    $m->getMetadata()->getClassName(),
+                    ['state' => 1],
+                    []
+                ),
+            ],
+            'updateBatch' => [static fn(EntityMapper $m) => $m->updateBatch(['state' => 1], [])],
+            'deleteBulk' => [static fn(EntityMapper $m) => $m->deleteBulk([])],
+            'deleteBatch' => [static fn(EntityMapper $m) => $m->deleteBatch([])],
+            'deleteOne' => [static fn(EntityMapper $m) => $m->deleteOne([])],
+            'flush' => [static fn(EntityMapper $m) => $m->flush([['title' => 'A']], [])],
+            'sync' => [static fn(EntityMapper $m) => $m->sync([['title' => 'A']], [])],
+            'increment' => [static fn(EntityMapper $m) => $m->increment('state', [])],
+            'decrementOrCreate' => [static fn(EntityMapper $m) => $m->decrementOrCreate('state', [])],
+        ];
+    }
+
+    #[Test]
+    public function rowScopeAllWritesEveryRow(): void
+    {
+        $this->rollbackAfter(function () {
+            $count = $this->instance->countColumn('id');
+
+            $this->instance->updateBulk(['state' => 7], EntityMapper::ALL);
+
+            self::assertSame($count, $this->instance->countColumn('id', ['state' => 7]));
+
+            $items = $this->instance->findList(ORM::ALL)->all()->dump(true);
+            $items[0]['title'] = 'Synced';
+
+            $this->instance->sync([$items[0]], ORM::ALL);
+
+            self::assertSame(['Synced'], $this->instance->findColumn('title')->dump());
+
+            $this->instance->deleteBulk(ORM::ALL);
+
+            self::assertSame(0, (int) $this->instance->countColumn('id'));
+        });
+    }
+
+    #[Test]
+    public function flushAllRowsKeepsOnlyNewRows(): void
+    {
+        $this->rollbackAfter(function () {
+            $this->instance->flush([['title' => 'A', 'meaning' => '', 'params' => '']], EntityMapper::ALL);
+
+            self::assertSame(['A'], $this->instance->findColumn('title')->dump());
+
+            self::$orm->mapper(StubKeylessComment::class)
+                ->flush([['user_id' => 99]], EntityMapper::ALL);
+
+            self::assertEquals([99], self::$db->select('user_id')->from('comments')->all()->column('user_id')->dump());
+        });
+    }
+
+    #[Test]
+    public function syncAllRowsWithoutKeysRequiresCompareKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubKeylessComment::class);
+            $query = static fn() => self::$db->select('*')->from('comments')->all()->dump(true);
+            $rows = $query();
+
+            try {
+                $mapper->sync([], ORM::ALL);
+
+                self::fail('Expected InvalidArgumentException');
+            } catch (InvalidArgumentException) {
+                self::assertEquals($rows, $query());
+            }
+
+            $mapper->sync([['id' => $rows[0]['id']]], ORM::ALL, ['id']);
+
+            self::assertEquals([$rows[0]], $query());
+        });
+    }
+
+    #[Test]
+    public function syncTreatsEmptyCompareKeysAsOmitted(): void
+    {
+        $this->rollbackAfter(function () {
+            $item = $this->instance->findList(ORM::ALL)->all()->dump(true)[0];
+
+            $this->instance->sync([$item], ORM::ALL, []);
+
+            self::assertEquals([$item['id']], $this->instance->findColumn('id')->dump());
+        });
+    }
+
+    #[Test]
+    public function incrementOrCreateWithEmptyConditionsCreatesNothing(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubArticle::class);
+            $mapper->deleteBulk(ORM::ALL);
+
+            $mapper->incrementOrCreate('hits', [], initData: ['hits' => 10]);
+
+            self::assertSame(0, (int) $mapper->countColumn('id'));
+        });
     }
 
     private function rollbackAfter(callable $callback): void

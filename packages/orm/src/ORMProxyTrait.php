@@ -10,7 +10,7 @@ use Windwalker\Database\Driver\StatementInterface;
 use Windwalker\Utilities\Wrapper\RawWrapper;
 
 /**
- * @psalm-type Conditions = array|int|string|\Closure|null
+ * @psalm-type Conditions = array|int|string|\Closure|\Windwalker\Utilities\Atom|null
  *
  * @internal
  */
@@ -270,7 +270,7 @@ trait ORMProxyTrait
         array|object $data,
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
-    ): StatementInterface {
+    ): ?StatementInterface {
         return $this->updateBulk($entityClass, $data, $conditions, $options);
     }
 

@@ -14,6 +14,7 @@ use Windwalker\Database\Driver\StatementInterface;
 use Windwalker\Database\Platform\AbstractPlatform;
 use Windwalker\Query\Query;
 use Windwalker\Utilities\Arr;
+use Windwalker\Utilities\Atom;
 use Windwalker\Utilities\TypeCast;
 
 /**
@@ -506,13 +507,20 @@ class WriterManager
      * @param  mixed   $conditions  Where conditions, you can use array or Compare object.
      *                              Example:
      *                              - `['id' => 5]` => id = 5
+     *                              - `Symbol::ALL` => all rows
      *
      * @param  array{filterFields?: bool}  $options
      *
-     * @return  StatementInterface|null
+     * @return  StatementInterface|null  NULL if there is no data, or conditions is empty array or NULL.
      */
     public function updateWhere(string $table, array $data, $conditions = [], array $options = []): ?StatementInterface
     {
+        if ($conditions === [] || $conditions === null) {
+            return null;
+        }
+
+        $this->assertSupportedSymbol($conditions);
+
         $options = array_merge(
             [
                 'filterFields' => false,
@@ -523,7 +531,9 @@ class WriterManager
         $query = $this->db->getQuery(true);
 
         // Build conditions
-        $query = Query::convertAllToWheres($query, $conditions);
+        if ($conditions !== Atom::All) {
+            $query = Query::convertAllToWheres($query, $conditions);
+        }
 
         // Build update values.
         if ($options['filterFields']) {
@@ -546,21 +556,34 @@ class WriterManager
     /**
      * delete
      *
-     * @param  string  $table
-     * @param  array   $conditions
+     * @param  string      $table
+     * @param  array|Atom  $conditions  Use `Symbol::ALL` to delete all rows, empty array deletes nothing.
      *
      * @return  StatementInterface
      */
-    public function delete(string $table, array $conditions = []): StatementInterface
+    public function delete(string $table, array|Atom $conditions = []): StatementInterface
     {
+        $this->assertSupportedSymbol($conditions);
+
         $query = $this->db->getQuery(true);
 
         // Conditions.
-        $query = Query::convertAllToWheres($query, $conditions);
+        if ($conditions === []) {
+            $query->whereRaw('1 = 0');
+        } elseif ($conditions !== Atom::All) {
+            $query = Query::convertAllToWheres($query, $conditions);
+        }
 
         $query->delete($table);
 
         return $this->execute($query);
+    }
+
+    protected function assertSupportedSymbol(mixed $conditions): void
+    {
+        if ($conditions instanceof Atom && $conditions !== Atom::All) {
+            throw new InvalidArgumentException('Only Symbol::ALL can be used as conditions.');
+        }
     }
 
     /**
