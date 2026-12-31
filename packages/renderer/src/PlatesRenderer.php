@@ -70,18 +70,24 @@ class PlatesRenderer extends AbstractEngineRenderer implements LayoutConverterIn
         $directory = (string) $engine->getDirectory();
         $name = $layout;
 
-        if ($directory !== '' && str_starts_with($name, $directory . '/')) {
-            $name = substr($name, strlen($directory) + 1);
+        if ($directory !== '') {
+            $prefix = rtrim(str_replace('\\', '/', $directory), '/') . '/';
+            $path = str_replace('\\', '/', $layout);
+
+            // A relative directory may also be the leading part of a valid name, so try the name as is first.
+            if (
+                str_starts_with($path, $prefix)
+                && is_file($layout)
+                && !is_file($directory . '/' . $layout)
+                && !$engine->exists($layout)
+            ) {
+                $name = substr($path, strlen($prefix));
+            }
         }
 
         $nameExtension = pathinfo($name, PATHINFO_EXTENSION);
 
-        if (
-            $extension === null
-            || $nameExtension === ''
-            || !is_file($directory . '/' . $name)
-            || $engine->exists($name)
-        ) {
+        if ($extension === null || $nameExtension === '' || !is_file($directory . '/' . $name)) {
             return [$name, $extension];
         }
 
