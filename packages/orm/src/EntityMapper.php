@@ -740,7 +740,7 @@ class EntityMapper implements EventAwareInterface
         array|object $source,
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
-    ): StatementInterface {
+    ): ?StatementInterface {
         return $this->updateBulk($source, $conditions, $options);
     }
 

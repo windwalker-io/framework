@@ -1225,6 +1225,14 @@ class EntityMapperTest extends AbstractORMTestCase
     {
         return [
             'updateBulk' => [static fn(EntityMapper $m) => $m->updateBulk(['state' => 1], [])],
+            'updateWhere' => [static fn(EntityMapper $m) => $m->updateWhere(['state' => 1], [])],
+            'ORM::updateWhere' => [
+                static fn(EntityMapper $m) => $m->getORM()->updateWhere(
+                    $m->getMetadata()->getClassName(),
+                    ['state' => 1],
+                    []
+                ),
+            ],
             'updateBatch' => [static fn(EntityMapper $m) => $m->updateBatch(['state' => 1], [])],
             'deleteBulk' => [static fn(EntityMapper $m) => $m->deleteBulk([])],
             'deleteBatch' => [static fn(EntityMapper $m) => $m->deleteBatch([])],

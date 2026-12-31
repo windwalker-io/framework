@@ -365,6 +365,26 @@ abstract class AbstractWriterManagerTestCase extends AbstractDatabaseTestCase
     }
 
     #[Test]
+    #[TestWith(['updateWhere'])]
+    #[TestWith(['delete'])]
+    public function unsupportedAtomIsRejected(string $method): void
+    {
+        $this->seed();
+
+        try {
+            match ($method) {
+                'updateWhere' => $this->writer->updateWhere('writer_items', ['state' => 9], Symbol::NONE),
+                'delete' => $this->writer->delete('writer_items', Symbol::NONE),
+            };
+
+            self::fail('InvalidArgumentException was not thrown.');
+        } catch (InvalidArgumentException) {
+            self::assertSame(2, $this->countRows());
+            self::assertSame('1', (string) $this->row(1)['state']);
+        }
+    }
+
+    #[Test]
     public function updateWhereAllRows(): void
     {
         $this->seed();
