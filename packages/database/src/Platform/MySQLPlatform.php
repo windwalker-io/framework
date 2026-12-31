@@ -135,6 +135,7 @@ class MySQLPlatform extends AbstractPlatform
             'NON_UNIQUE',
             'INDEX_NAME',
             'COLUMN_NAME',
+            'SEQ_IN_INDEX',
             'COLLATION',
             'CARDINALITY',
             'SUB_PART',
@@ -433,6 +434,10 @@ class MySQLPlatform extends AbstractPlatform
         $indexes = [];
 
         foreach ($indexGroup as $keys) {
+            // INFORMATION_SCHEMA does not guarantee the row order.
+            $keys = iterator_to_array($keys, false);
+            usort($keys, static fn($a, $b) => (int) $a['SEQ_IN_INDEX'] <=> (int) $b['SEQ_IN_INDEX']);
+
             $index = [];
             $name = $keys[0]['INDEX_NAME'];
 
