@@ -127,6 +127,22 @@ class CompositeRendererTest extends TestCase
     }
 
     #[Test]
+    public function makeRendersPlatesTemplateWithNestedLayout(): void
+    {
+        $r = $this->instance->make('foo.lily', [])(['hello' => 'Welcome']);
+
+        self::assertStringSafeEquals('Layout Lily Welcome', $r);
+    }
+
+    #[Test]
+    public function makeRendersPlatesTemplateFromAbsoluteFilePath(): void
+    {
+        $r = $this->instance->make(__DIR__ . '/Tmpl/mixed/foo/lily-layout.php')([]);
+
+        self::assertStringSafeEquals('Layout', $r);
+    }
+
+    #[Test]
     public function makeThrowsWhenLayoutNotFound(): void
     {
         $this->expectException(LayoutNotFoundException::class);
