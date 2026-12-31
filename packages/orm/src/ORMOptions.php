@@ -15,11 +15,11 @@ class ORMOptions
     public const string SKIP_LOCKED = 'SKIP LOCKED';
     public const string NOWAIT = 'NOWAIT';
 
-    public $forUpdateDo {
+    public ?string $forUpdateDo {
         get => is_bool($this->forUpdate) ? null : strtoupper($this->forUpdate);
     }
 
-    public $forShareDo {
+    public ?string $forShareDo {
         get => is_bool($this->forShare) ? null : strtoupper($this->forShare);
     }
 
