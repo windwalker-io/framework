@@ -70,28 +70,51 @@ class PlatesRenderer extends AbstractEngineRenderer implements LayoutConverterIn
         $directory = (string) $engine->getDirectory();
         $name = $layout;
 
-        if ($directory !== '') {
-            $prefix = rtrim(str_replace('\\', '/', $directory), '/') . '/';
-            $path = str_replace('\\', '/', $layout);
-
-            // A relative directory may also be the leading part of a valid name, so try the name as is first.
-            if (
-                str_starts_with($path, $prefix)
-                && is_file($layout)
-                && !is_file($directory . '/' . $layout)
-                && !$engine->exists($layout)
-            ) {
-                $name = substr($path, strlen($prefix));
-            }
+        // A relative directory may also be the leading part of a valid name, so try the name as is first.
+        if (
+            $directory !== ''
+            && is_file($layout)
+            && !is_file($directory . '/' . $layout)
+            && !$engine->exists($layout)
+        ) {
+            $name = $this->findRelativeName($layout, $directory) ?? $name;
         }
 
-        $nameExtension = pathinfo($name, PATHINFO_EXTENSION);
+        if ($extension === null) {
+            return [$name, $extension];
+        }
 
-        if ($extension === null || $nameExtension === '' || !is_file($directory . '/' . $name)) {
+        // The configured extension may be a compound one, like `html.php`.
+        $nameExtension = str_ends_with($name, '.' . $extension)
+            ? $extension
+            : pathinfo($name, PATHINFO_EXTENSION);
+
+        if ($nameExtension === '' || !is_file($directory . '/' . $name)) {
             return [$name, $extension];
         }
 
         return [substr($name, 0, -strlen('.' . $nameExtension)), $nameExtension];
+    }
+
+    /**
+     * Compare real paths of parents, so relative, absolute and symlinked paths can match each other.
+     */
+    protected function findRelativeName(string $file, string $directory): ?string
+    {
+        $base = realpath($directory);
+        $parent = dirname($file);
+        $name = basename($file);
+
+        while (realpath($parent) !== $base) {
+            if (dirname($parent) === $parent) {
+                return null;
+            }
+
+            $name = basename($parent) . '/' . $name;
+            $parent = dirname($parent);
+        }
+
+        return $name;
     }
 
     public function handleLayout(string $layout, string $ext): string

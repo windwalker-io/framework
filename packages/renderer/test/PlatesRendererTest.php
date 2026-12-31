@@ -67,6 +67,8 @@ class PlatesRendererTest extends TestCase
             'views/hello.php.phtml' => 'suffixed',
             'views/profile.phtml' => 'outer',
             'views/views/profile.phtml' => 'nested',
+            'views/page.html.php' => '<?php $this->layout(\'layout\') ?>page',
+            'views/layout.html.php' => '[<?= $this->section(\'content\') ?>]',
         ];
 
         mkdir($root . '/views/views', 0777, true);
@@ -84,6 +86,12 @@ class PlatesRendererTest extends TestCase
             self::assertSame('full', $render('hello.php', 'views'));
             self::assertSame('nested', $render('views/profile', 'views'));
             self::assertSame('full', $render($root . '/views/hello.php', $root . '/views/'));
+            self::assertSame('full', $render($root . '/views/hello.php', 'views'));
+            self::assertSame('full', $render('views/hello.php', $root . '/views'));
+            self::assertSame(
+                '[page]',
+                $this->instance->render('page.html.php', [], ['base_dir' => 'views', 'file_extensions' => ['html.php']])
+            );
         } finally {
             chdir($cwd);
 
