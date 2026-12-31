@@ -1494,6 +1494,14 @@ class EntityMapper implements EventAwareInterface
         $metadata = $this->getMetadata();
         $conditions = $this->conditionsToWheres($conditions);
 
+        // The delete query has no table alias. Only simple `column => value` conditions are checked.
+        if (
+            is_array($conditions)
+            && array_any(array_keys($conditions), static fn($key) => str_contains((string) $key, '.'))
+        ) {
+            throw new InvalidArgumentException('sync() conditions do not support table alias.');
+        }
+
         $oldItems = $this->getORM()
             ->from($metadata->getClassName())
             ->where($conditions)
@@ -1515,11 +1523,22 @@ class EntityMapper implements EventAwareInterface
         [$createItems, $keepItems] = $this->getCreateDiff($arrayItems, $oldItems, $compareKeys);
 
         // Delete
+        $keys = $this->getKeys();
+
         foreach ($delItems as $k => $delItem) {
-            $this->deleteBatch(
-                $this->conditionsToWheres(Arr::only($delItem, $compareKeys)),
-                $options
-            );
+            // Never delete by compare keys only, that may remove rows outside the conditions.
+            if ($keys) {
+                $delConditions = Arr::only($delItem, $keys);
+            } else {
+                // Group the conditions so their OR clauses cannot escape the compare keys, and keep them
+                // as a separate entry so a compare key with the same name cannot overwrite them.
+                $delConditions = [
+                    static fn(Query $query) => Query::convertAllToWheres($query, $conditions),
+                    ...Arr::only($delItem, $compareKeys),
+                ];
+            }
+
+            $this->deleteBatch($delConditions, $options);
 
             $delItems[$k] = $this->toEntity($delItem);
         }

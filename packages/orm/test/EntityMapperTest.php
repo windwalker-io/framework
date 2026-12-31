@@ -22,6 +22,8 @@ use Windwalker\ORM\Test\Entity\Lock\StubBookLockVersion;
 use Windwalker\ORM\Test\Entity\StubArticle;
 use Windwalker\ORM\Test\Entity\StubComment;
 use Windwalker\ORM\Test\Entity\StubFlower;
+use Windwalker\ORM\Test\Entity\StubKeylessComment;
+use Windwalker\Query\Query;
 use Windwalker\Query\Wrapper\UuidBinWrapper;
 use Windwalker\Query\Wrapper\UuidWrapper;
 use Windwalker\Utilities\Arr;
@@ -750,6 +752,69 @@ class EntityMapperTest extends AbstractORMTestCase
             [1, 3, 46, 47],
             $newComments->column('id')->dump()
         );
+    }
+
+    #[Test]
+    public function syncOnlyDeletesRowsMatchingConditions()
+    {
+        $this->rollbackAfter(function () {
+            self::$orm->mapper(StubComment::class)
+                ->sync([], ['user_id' => 2, 'target_id' => 4], ['target_id']);
+
+            self::assertEquals([11], $this->getCommentIdsOfTarget(4));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysOnlyDeletesRowsMatchingConditions()
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubKeylessComment::class);
+
+            $mapper->sync([], ['user_id' => 2, 'target_id' => 5], ['target_id']);
+            $mapper->sync(
+                [],
+                fn(Query $query) => $query->where('user_id', 2)->where('target_id', 10),
+                ['target_id']
+            );
+
+            self::assertEquals([13], $this->getCommentIdsOfTarget(5));
+            self::assertEquals([28], $this->getCommentIdsOfTarget(10));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysGroupsOrConditions()
+    {
+        $this->rollbackAfter(function () {
+            try {
+                self::$orm->mapper(StubKeylessComment::class)
+                    ->sync([['user_id' => 2]], ['id = 35 OR id = 36 OR id = 34'], ['user_id']);
+            } catch (InvalidArgumentException) {
+                // Kept rows cannot be updated without keys, but the deletes have already run.
+            }
+
+            self::assertEquals([35, 36], $this->getCommentIdsOfTarget(12));
+        });
+    }
+
+    #[Test]
+    public function syncRejectsAliasInConditions()
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        self::$orm->mapper(StubComment::class)
+            ->sync([], ['comment.user_id' => 2], ['target_id']);
+    }
+
+    protected function getCommentIdsOfTarget(int $targetId): array
+    {
+        return self::$orm->from(StubComment::class)
+            ->where('target_id', $targetId)
+            ->order('id')
+            ->all()
+            ->column('id')
+            ->dump();
     }
 
     #[Test]
