@@ -48,7 +48,6 @@ use Windwalker\Utilities\Assert\TypeAssert;
 use Windwalker\Utilities\Atom;
 use Windwalker\Utilities\Attributes\AttributesAccessor;
 use Windwalker\Utilities\Reflection\ReflectAccessor;
-use Windwalker\Utilities\Symbol;
 use Windwalker\Utilities\TypeCast;
 use Windwalker\Utilities\Wrapper\RawWrapper;
 
@@ -1515,7 +1514,7 @@ class EntityMapper implements EventAwareInterface
         $options = clone ORMOptions::wrap($options);
 
         // All rows have no condition columns to compare, so compare by keys.
-        if ($conditions === Symbol::ALL) {
+        if ($conditions === Atom::All) {
             $compareKeys ??= $this->getKeys() ?: throw new InvalidArgumentException(
                 'Compare keys are required to sync all rows since Entity has no keys.'
             );
@@ -2007,12 +2006,12 @@ class EntityMapper implements EventAwareInterface
      */
     protected function toWriterConditions(mixed $conditions): array|\Closure|Atom
     {
-        return $conditions === Symbol::ALL ? $conditions : $this->conditionsToWheres($conditions);
+        return $conditions === Atom::All ? $conditions : $this->conditionsToWheres($conditions);
     }
 
     public function conditionsToWheres(mixed $conditions): array|\Closure
     {
-        if ($conditions === Symbol::ALL) {
+        if ($conditions === Atom::All) {
             return [];
         }
 

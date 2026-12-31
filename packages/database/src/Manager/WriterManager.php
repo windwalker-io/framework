@@ -15,7 +15,6 @@ use Windwalker\Database\Platform\AbstractPlatform;
 use Windwalker\Query\Query;
 use Windwalker\Utilities\Arr;
 use Windwalker\Utilities\Atom;
-use Windwalker\Utilities\Symbol;
 use Windwalker\Utilities\TypeCast;
 
 /**
@@ -523,7 +522,7 @@ class WriterManager
         $query = $this->db->getQuery(true);
 
         // Build conditions
-        if ($conditions !== Symbol::ALL) {
+        if ($conditions !== Atom::All) {
             $query = Query::convertAllToWheres($query, $conditions);
         }
 
@@ -562,7 +561,7 @@ class WriterManager
         // Conditions.
         if ($conditions === []) {
             $query->whereRaw('1 = 0');
-        } elseif ($conditions !== Symbol::ALL) {
+        } elseif ($conditions !== Atom::All) {
             $query = Query::convertAllToWheres($query, $conditions);
         }
 
@@ -573,7 +572,7 @@ class WriterManager
 
     protected function assertSupportedSymbol(mixed $conditions): void
     {
-        if ($conditions instanceof Atom && $conditions !== Symbol::ALL) {
+        if ($conditions instanceof Atom && $conditions !== Atom::All) {
             throw new InvalidArgumentException('Only Symbol::ALL can be used as conditions.');
         }
     }
