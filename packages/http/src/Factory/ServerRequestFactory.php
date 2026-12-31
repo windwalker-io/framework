@@ -87,7 +87,7 @@ class ServerRequestFactory implements ServerRequestFactoryInterface
             if (str_contains($type, 'application/json')) {
                 $decodedBody = new SafeJson($body->__toString(), true, 512, JSON_THROW_ON_ERROR);
             }
-        } elseif (in_array($method, ['PUT', 'PATCH', 'DELETE', 'LINK', 'UNLINK'])) {
+        } elseif (in_array($method, ['PUT', 'PATCH', 'DELETE', 'LINK', 'UNLINK', 'QUERY'])) {
             if (str_contains($type, 'application/x-www-form-urlencoded')) {
                 parse_str($body->__toString(), $decodedBody);
             } elseif (str_contains($type, 'multipart/form-data')) {
