@@ -1494,6 +1494,14 @@ class EntityMapper implements EventAwareInterface
         $metadata = $this->getMetadata();
         $conditions = $this->conditionsToWheres($conditions);
 
+        // The delete query has no table alias. Only simple `column => value` conditions are checked.
+        if (
+            is_array($conditions)
+            && array_any(array_keys($conditions), static fn($key) => str_contains((string) $key, '.'))
+        ) {
+            throw new InvalidArgumentException('sync() conditions do not support table alias.');
+        }
+
         $oldItems = $this->getORM()
             ->from($metadata->getClassName())
             ->where($conditions)

@@ -798,6 +798,15 @@ class EntityMapperTest extends AbstractORMTestCase
         });
     }
 
+    #[Test]
+    public function syncRejectsAliasInConditions()
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        self::$orm->mapper(StubComment::class)
+            ->sync([], ['comment.user_id' => 2], ['target_id']);
+    }
+
     protected function getCommentIdsOfTarget(int $targetId): array
     {
         return self::$orm->from(StubComment::class)
