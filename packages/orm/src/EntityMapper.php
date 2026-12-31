@@ -1515,11 +1515,20 @@ class EntityMapper implements EventAwareInterface
         [$createItems, $keepItems] = $this->getCreateDiff($arrayItems, $oldItems, $compareKeys);
 
         // Delete
+        $keys = $this->getKeys();
+
         foreach ($delItems as $k => $delItem) {
-            $this->deleteBatch(
-                $this->conditionsToWheres(Arr::only($delItem, $compareKeys)),
-                $options
-            );
+            // Never delete by compare keys only, that may remove rows outside the conditions.
+            if ($keys) {
+                $delConditions = Arr::only($delItem, $keys);
+            } else {
+                $delConditions = [
+                    ...($conditions instanceof \Closure ? [$conditions] : $conditions),
+                    ...Arr::only($delItem, $compareKeys),
+                ];
+            }
+
+            $this->deleteBatch($delConditions, $options);
 
             $delItems[$k] = $this->toEntity($delItem);
         }
