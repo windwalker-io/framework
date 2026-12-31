@@ -155,7 +155,8 @@ class MySQLPlatform extends AbstractPlatform
             $query->where('TABLE_SCHEMA', raw('(SELECT DATABASE())'));
         }
 
-        return $query;
+        // Without an order, the columns of a composite index can come back in any order.
+        return $query->order('INDEX_NAME')->order('SEQ_IN_INDEX');
     }
 
     public function listConstraintsQuery(string $table, ?string $schema): Query
