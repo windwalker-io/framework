@@ -123,6 +123,19 @@ abstract class AbstractWriterManagerTestCase extends AbstractDatabaseTestCase
     }
 
     #[Test]
+    public function updateOneReturnsNullWhenNothingToWrite(): void
+    {
+        $this->seed();
+
+        self::assertNull(
+            $this->writer->updateOne('writer_items', ['id' => 1, 'params' => ['a' => 1]], 'id')
+        );
+        self::assertNull(
+            $this->writer->updateOne('writer_items', ['id' => 1, 'state' => null], 'id', ['updateNulls' => false])
+        );
+    }
+
+    #[Test]
     public function updateOneRejectsEmptyKey(): void
     {
         $this->expectException(InvalidArgumentException::class);

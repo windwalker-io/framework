@@ -6,6 +6,7 @@ namespace Windwalker\ORM\Test;
 
 use Exception;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -23,6 +24,8 @@ use Windwalker\ORM\Test\Entity\Lock\StubBookLockVersion;
 use Windwalker\ORM\Test\Entity\StubArticle;
 use Windwalker\ORM\Test\Entity\StubComment;
 use Windwalker\ORM\Test\Entity\StubFlower;
+use Windwalker\ORM\Test\Entity\StubKeylessComment;
+use Windwalker\Query\Query;
 use Windwalker\Query\Wrapper\UuidBinWrapper;
 use Windwalker\Query\Wrapper\UuidWrapper;
 use Windwalker\Utilities\Arr;
@@ -751,6 +754,126 @@ class EntityMapperTest extends AbstractORMTestCase
             [1, 3, 46, 47],
             $newComments->column('id')->dump()
         );
+    }
+
+    #[Test]
+    public function syncOnlyDeletesRowsMatchingConditions()
+    {
+        $this->rollbackAfter(function () {
+            self::$orm->mapper(StubComment::class)
+                ->sync([], ['user_id' => 2, 'target_id' => 4], ['target_id']);
+
+            self::assertEquals([11], $this->getCommentIdsOfTarget(4));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysOnlyDeletesRowsMatchingConditions()
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubKeylessComment::class);
+
+            $mapper->sync([], ['user_id' => 2, 'target_id' => 5], ['target_id']);
+            $mapper->sync(
+                [],
+                fn(Query $query) => $query->where('user_id', 2)->where('target_id', 10),
+                ['target_id']
+            );
+
+            self::assertEquals([13], $this->getCommentIdsOfTarget(5));
+            self::assertEquals([28], $this->getCommentIdsOfTarget(10));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysGroupsOrConditions()
+    {
+        $this->rollbackAfter(function () {
+            self::$orm->mapper(StubKeylessComment::class)
+                ->sync([['user_id' => 2]], ['id = 35 OR id = 34'], ['user_id']);
+
+            self::assertEquals([35, 36], $this->getCommentIdsOfTarget(12));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysUpdatesKeptRowsInConditions()
+    {
+        $this->rollbackAfter(function () {
+            self::$orm->mapper(StubKeylessComment::class)
+                ->sync([['user_id' => 1, 'id' => 100]], ['target_id' => 5], ['user_id']);
+
+            $rows = self::$db->select('id', 'user_id', 'target_id')
+                ->from('comments')
+                ->where('id', 'in', [13, 100])
+                ->all()
+                ->dump(true);
+
+            // Only the kept row is changed, and the fields not given are preserved.
+            self::assertEquals([['id' => 100, 'user_id' => 1, 'target_id' => 5]], $rows);
+            self::assertEquals([100], $this->getCommentIdsOfTarget(5));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysThrowsBeforeChangesIfSeveralRowsMatch()
+    {
+        $this->rollbackAfter(function () {
+            $ids = $this->getCommentIdsOfTarget(5);
+
+            try {
+                self::$orm->mapper(StubKeylessComment::class)
+                    ->sync([['target_id' => 5]], ['target_id' => 5]);
+
+                self::fail('Expected LogicException');
+            } catch (LogicException) {
+                self::assertEquals($ids, $this->getCommentIdsOfTarget(5));
+            }
+        });
+    }
+
+    #[Test]
+    public function syncRejectsAliasInConditions()
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        self::$orm->mapper(StubComment::class)
+            ->sync([], ['comment.user_id' => 2], ['target_id']);
+    }
+
+    #[Test]
+    public function updateOneSkipsQueryWhenNothingToWrite()
+    {
+        $conditions = ['id' => 1, 'target_id' => 1, 'user_id' => 1];
+
+        $result = self::$orm->mapper(StubKeylessComment::class)
+            ->updateOne($conditions, array_keys($conditions));
+
+        self::assertNull($result);
+    }
+
+    #[Test]
+    public function updateOneWithOptimisticLockSkipsQueryWhenNothingToWrite()
+    {
+        $mapper = self::$orm->mapper(StubBookLockVersion::class);
+
+        $result = $mapper->updateOne(
+            $mapper->mustFindOne(7),
+            ['id', 'title', 'created', 'updated', 'version', 'hash'],
+            new ORMOptions(ignoreOldData: true)
+        );
+
+        self::assertNull($result);
+    }
+
+    protected function getCommentIdsOfTarget(int $targetId): array
+    {
+        return self::$orm->from(StubComment::class)
+            ->where('target_id', $targetId)
+            ->order('id')
+            ->all()
+            ->column('id')
+            ->dump();
     }
 
     #[Test]
