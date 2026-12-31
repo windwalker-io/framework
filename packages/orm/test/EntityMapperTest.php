@@ -6,6 +6,7 @@ namespace Windwalker\ORM\Test;
 
 use Exception;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -787,14 +788,46 @@ class EntityMapperTest extends AbstractORMTestCase
     public function syncWithoutKeysGroupsOrConditions()
     {
         $this->rollbackAfter(function () {
-            try {
-                self::$orm->mapper(StubKeylessComment::class)
-                    ->sync([['user_id' => 2]], ['id = 35 OR id = 36 OR id = 34'], ['user_id']);
-            } catch (InvalidArgumentException) {
-                // Kept rows cannot be updated without keys, but the deletes have already run.
-            }
+            self::$orm->mapper(StubKeylessComment::class)
+                ->sync([['user_id' => 2]], ['id = 35 OR id = 34'], ['user_id']);
 
             self::assertEquals([35, 36], $this->getCommentIdsOfTarget(12));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysUpdatesKeptRowsInConditions()
+    {
+        $this->rollbackAfter(function () {
+            self::$orm->mapper(StubKeylessComment::class)
+                ->sync([['user_id' => 1, 'id' => 100]], ['target_id' => 5], ['user_id']);
+
+            $rows = self::$db->select('id', 'user_id', 'target_id')
+                ->from('comments')
+                ->where('id', 'in', [13, 100])
+                ->all()
+                ->dump(true);
+
+            // Only the kept row is changed, and the fields not given are preserved.
+            self::assertEquals([['id' => 100, 'user_id' => 1, 'target_id' => 5]], $rows);
+            self::assertEquals([100], $this->getCommentIdsOfTarget(5));
+        });
+    }
+
+    #[Test]
+    public function syncWithoutKeysThrowsBeforeChangesIfSeveralRowsMatch()
+    {
+        $this->rollbackAfter(function () {
+            $ids = $this->getCommentIdsOfTarget(5);
+
+            try {
+                self::$orm->mapper(StubKeylessComment::class)
+                    ->sync([['target_id' => 5]], ['target_id' => 5]);
+
+                self::fail('Expected LogicException');
+            } catch (LogicException) {
+                self::assertEquals($ids, $this->getCommentIdsOfTarget(5));
+            }
         });
     }
 
@@ -805,6 +838,31 @@ class EntityMapperTest extends AbstractORMTestCase
 
         self::$orm->mapper(StubComment::class)
             ->sync([], ['comment.user_id' => 2], ['target_id']);
+    }
+
+    #[Test]
+    public function updateOneSkipsQueryWhenNothingToWrite()
+    {
+        $conditions = ['id' => 1, 'target_id' => 1, 'user_id' => 1];
+
+        $result = self::$orm->mapper(StubKeylessComment::class)
+            ->updateOne($conditions, array_keys($conditions));
+
+        self::assertNull($result);
+    }
+
+    #[Test]
+    public function updateOneWithOptimisticLockSkipsQueryWhenNothingToWrite()
+    {
+        $mapper = self::$orm->mapper(StubBookLockVersion::class);
+
+        $result = $mapper->updateOne(
+            $mapper->mustFindOne(7),
+            ['id', 'title', 'created', 'updated', 'version', 'hash'],
+            new ORMOptions(ignoreOldData: true)
+        );
+
+        self::assertNull($result);
     }
 
     protected function getCommentIdsOfTarget(int $targetId): array

@@ -117,7 +117,7 @@ class WriterManager
      *     lockCallback?: (callable(Query): void)|null,
      * }  $options  Options.
      *
-     * @return  StatementInterface
+     * @return  StatementInterface|null  NULL if there is nothing to write.
      *
      * @throws  JsonException
      * @since   2.0
@@ -127,12 +127,13 @@ class WriterManager
         array|object $data,
         array|string $key,
         array $options = []
-    ): StatementInterface {
+    ): ?StatementInterface {
         $options = array_merge(
             [
                 'updateNulls' => true,
                 'filterFields' => [],
                 'lockCallback' => null,
+                'toJson' => false,
             ],
             $options
         );
@@ -153,6 +154,8 @@ class WriterManager
         if ($options['filterFields']) {
             $item = $this->filterFields($table, $item);
         }
+
+        $hasValues = false;
 
         // Iterate over the object variables to build the query fields/value pairs.
         foreach ($item as $k => $v) {
@@ -182,6 +185,12 @@ class WriterManager
 
             // Add the field to be updated.
             $query->set($k, $v);
+            $hasValues = true;
+        }
+
+        // An UPDATE without SET is a syntax error.
+        if (!$hasValues) {
+            return null;
         }
 
         foreach ($key as $k) {
