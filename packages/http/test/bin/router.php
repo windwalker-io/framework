@@ -16,6 +16,10 @@ declare(strict_types=1);
  *   *    (anything else)  – 404 Not Found
  */
 
+// Tests disconnect early on purpose (size limits, timeouts). Keep running the script instead of
+// aborting it, which can take down the whole built-in server process on Windows.
+ignore_user_abort(true);
+
 // Normalise multiple leading slashes produced by URI base + path concatenation.
 // e.g. REQUEST_URI "//json?foo=bar" (from CurlTransport's URI building) should be treated as "/json".
 $requestPath = '/' . ltrim(
