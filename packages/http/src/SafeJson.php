@@ -8,7 +8,12 @@ use Windwalker\Utilities\Symbol;
 use Windwalker\Utilities\Wrapper\WrapperInterface;
 
 /**
- * The SafeJson class.
+ * Wrap JSON to defer its parsing, preventing DoS attacks caused by early decoding.
+ *
+ * @see https://paragonie.com/blog/2016/04/securely-implementing-de-serialization-in-php
+ * @see https://lukasmartinelli.ch/web/2014/11/17/php-dos-attack-revisited.html
+ * @see https://cve.now/GHSA-2XQ2-PP89-X7FR
+ * @see https://bugs.php.net/bug.php?id=70644
  */
 class SafeJson implements WrapperInterface
 {
