@@ -12,9 +12,10 @@ use RuntimeException;
 use Windwalker\Database\DatabaseAdapter;
 use Windwalker\Database\Driver\StatementInterface;
 use Windwalker\Database\Platform\AbstractPlatform;
-use Windwalker\Database\RowScope;
 use Windwalker\Query\Query;
 use Windwalker\Utilities\Arr;
+use Windwalker\Utilities\Atom;
+use Windwalker\Utilities\Symbol;
 use Windwalker\Utilities\TypeCast;
 
 /**
@@ -498,7 +499,7 @@ class WriterManager
      * @param  mixed   $conditions  Where conditions, you can use array or Compare object.
      *                              Example:
      *                              - `['id' => 5]` => id = 5
-     *                              - `RowScope::ALL` => all rows
+     *                              - `Symbol::ALL` => all rows
      *
      * @param  array{filterFields?: bool}  $options
      *
@@ -510,6 +511,8 @@ class WriterManager
             return null;
         }
 
+        $this->assertSupportedSymbol($conditions);
+
         $options = array_merge(
             [
                 'filterFields' => false,
@@ -520,7 +523,7 @@ class WriterManager
         $query = $this->db->getQuery(true);
 
         // Build conditions
-        if ($conditions !== RowScope::ALL) {
+        if ($conditions !== Symbol::ALL) {
             $query = Query::convertAllToWheres($query, $conditions);
         }
 
@@ -545,26 +548,34 @@ class WriterManager
     /**
      * delete
      *
-     * @param  string          $table
-     * @param  array|RowScope  $conditions  Use `RowScope::ALL` to delete all rows,
-     *                                      empty array deletes nothing.
+     * @param  string      $table
+     * @param  array|Atom  $conditions  Use `Symbol::ALL` to delete all rows, empty array deletes nothing.
      *
      * @return  StatementInterface
      */
-    public function delete(string $table, array|RowScope $conditions = []): StatementInterface
+    public function delete(string $table, array|Atom $conditions = []): StatementInterface
     {
+        $this->assertSupportedSymbol($conditions);
+
         $query = $this->db->getQuery(true);
 
         // Conditions.
         if ($conditions === []) {
             $query->whereRaw('1 = 0');
-        } elseif ($conditions !== RowScope::ALL) {
+        } elseif ($conditions !== Symbol::ALL) {
             $query = Query::convertAllToWheres($query, $conditions);
         }
 
         $query->delete($table);
 
         return $this->execute($query);
+    }
+
+    protected function assertSupportedSymbol(mixed $conditions): void
+    {
+        if ($conditions instanceof Atom && $conditions !== Symbol::ALL) {
+            throw new InvalidArgumentException('Only Symbol::ALL can be used as conditions.');
+        }
     }
 
     /**

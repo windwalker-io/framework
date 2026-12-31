@@ -36,7 +36,6 @@ use Windwalker\ORM\Event\{AbstractEntityEvent,
     BeforeStoreEvent,
     BeforeUpdateWhereEvent,
     EnergizeEvent};
-use Windwalker\Database\RowScope;
 use Windwalker\ORM\Exception\OptimisticLockException;
 use Windwalker\ORM\Hydrator\EntityHydrator;
 use Windwalker\ORM\Iterator\ResultIterator;
@@ -46,8 +45,10 @@ use Windwalker\Query\Exception\NoResultException;
 use Windwalker\Query\Query;
 use Windwalker\Utilities\Arr;
 use Windwalker\Utilities\Assert\TypeAssert;
+use Windwalker\Utilities\Atom;
 use Windwalker\Utilities\Attributes\AttributesAccessor;
 use Windwalker\Utilities\Reflection\ReflectAccessor;
+use Windwalker\Utilities\Symbol;
 use Windwalker\Utilities\TypeCast;
 use Windwalker\Utilities\Wrapper\RawWrapper;
 
@@ -63,7 +64,7 @@ use function Windwalker\try_wrap_uuid;
  *
  * @template T
  *
- * @psalm-type Conditions = array|int|string|\Closure|RowScope|null
+ * @psalm-type Conditions = array|int|string|\Closure|Atom|null
  */
 class EntityMapper implements EventAwareInterface
 {
@@ -1514,7 +1515,7 @@ class EntityMapper implements EventAwareInterface
         $options = clone ORMOptions::wrap($options);
 
         // All rows have no condition columns to compare, so compare by keys.
-        if ($conditions === RowScope::ALL) {
+        if ($conditions === Symbol::ALL) {
             $compareKeys ??= $this->getKeys() ?: throw new InvalidArgumentException(
                 'Compare keys are required to sync all rows since Entity has no keys.'
             );
@@ -2002,16 +2003,16 @@ class EntityMapper implements EventAwareInterface
     }
 
     /**
-     * WriterManager requires RowScope::ALL to be kept instead of converting to empty wheres.
+     * WriterManager requires Symbol::ALL to be kept instead of converting to empty wheres.
      */
-    protected function toWriterConditions(mixed $conditions): array|\Closure|RowScope
+    protected function toWriterConditions(mixed $conditions): array|\Closure|Atom
     {
-        return $conditions === RowScope::ALL ? $conditions : $this->conditionsToWheres($conditions);
+        return $conditions === Symbol::ALL ? $conditions : $this->conditionsToWheres($conditions);
     }
 
     public function conditionsToWheres(mixed $conditions): array|\Closure
     {
-        if ($conditions === RowScope::ALL) {
+        if ($conditions === Symbol::ALL) {
             return [];
         }
 

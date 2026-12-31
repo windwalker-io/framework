@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Windwalker\ORM;
 
-use Windwalker\Database\RowScope;
+use Windwalker\Utilities\Atom;
+use Windwalker\Utilities\Symbol;
 
 trait EntityMapperConstantsTrait
 {
     /**
      * Conditions to affect all rows.
      */
-    public const RowScope ALL = RowScope::ALL;
+    public const Atom ALL = Symbol::ALL;
 
     /**
      * @deprecated  Use {@see ORMOptions} instead.
