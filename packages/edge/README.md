@@ -24,6 +24,12 @@
 composer require windwalker/edge ^4.0
 ```
 
+Components (`<x-*>` tags, class components and component attributes) also require the data package:
+
+```bash
+composer require windwalker/data ^4.0
+```
+
 ### Resources
 
 - [Documentation](https://windwalker.io/documentation/components/edge/)

@@ -380,6 +380,8 @@ class ComponentTagCompiler
      */
     protected function getAttributesFromAttributeString(string $attributeString): array
     {
+        ComponentAttributes::assertDataPackageInstalled();
+
         $attributeString = $this->parseAttributeBag($attributeString);
 
         $attributeString = $this->parseBindAttributes($attributeString);
