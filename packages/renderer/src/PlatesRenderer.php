@@ -44,7 +44,48 @@ class PlatesRenderer extends AbstractEngineRenderer implements LayoutConverterIn
         /** @var Plates $engine */
         $engine = $this->createEngine($options);
 
-        return fn(array $data) => $engine->render($layout, $data, $options['attributes'] ?? []);
+        return function (array $data) use ($engine, $layout, $options) {
+            $extension = $engine->getFileExtension();
+            [$name, $nameExtension] = $this->parseTemplateName($engine, $layout);
+
+            $engine->setFileExtension($nameExtension);
+
+            try {
+                return $engine->render($name, $data, $options['attributes'] ?? []);
+            } finally {
+                $engine->setFileExtension($extension);
+            }
+        };
+    }
+
+    /**
+     * Plates always appends its file extension to names, so if the layout is already a full file name,
+     * we move the extension from name to engine. Templates can still refer to others without extension.
+     *
+     * @return  array{ string, ?string }  The template name and file extension.
+     */
+    protected function parseTemplateName(Plates $engine, string $layout): array
+    {
+        $extension = $engine->getFileExtension();
+        $directory = (string) $engine->getDirectory();
+        $name = $layout;
+
+        if ($directory !== '' && str_starts_with($name, $directory . '/')) {
+            $name = substr($name, strlen($directory) + 1);
+        }
+
+        $nameExtension = pathinfo($name, PATHINFO_EXTENSION);
+
+        if (
+            $extension === null
+            || $nameExtension === ''
+            || !is_file($directory . '/' . $name)
+            || $engine->exists($name)
+        ) {
+            return [$name, $extension];
+        }
+
+        return [substr($name, 0, -strlen('.' . $nameExtension)), $nameExtension];
     }
 
     public function handleLayout(string $layout, string $ext): string

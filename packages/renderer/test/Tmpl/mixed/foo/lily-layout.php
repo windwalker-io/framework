@@ -1,0 +1,1 @@
+Layout <?= $this->section('content') ?>
