@@ -1390,6 +1390,68 @@ class EntityMapperTest extends AbstractORMTestCase
         });
     }
 
+    #[Test]
+    public function flushAllRowsKeepsOnlyNewRows(): void
+    {
+        $this->rollbackAfter(function () {
+            $this->instance->flush([['title' => 'A', 'meaning' => '', 'params' => '']], EntityMapper::ALL);
+
+            self::assertSame(['A'], $this->instance->findColumn('title')->dump());
+
+            self::$orm->mapper(StubKeylessComment::class)
+                ->flush([['user_id' => 99]], EntityMapper::ALL);
+
+            self::assertEquals([99], self::$db->select('user_id')->from('comments')->all()->column('user_id')->dump());
+        });
+    }
+
+    #[Test]
+    public function syncAllRowsWithoutKeysRequiresCompareKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubKeylessComment::class);
+            $query = static fn() => self::$db->select('*')->from('comments')->all()->dump(true);
+            $rows = $query();
+
+            try {
+                $mapper->sync([], ORM::ALL);
+
+                self::fail('Expected InvalidArgumentException');
+            } catch (InvalidArgumentException) {
+                self::assertEquals($rows, $query());
+            }
+
+            $mapper->sync([['id' => $rows[0]['id']]], ORM::ALL, ['id']);
+
+            self::assertEquals([$rows[0]], $query());
+        });
+    }
+
+    #[Test]
+    public function syncTreatsEmptyCompareKeysAsOmitted(): void
+    {
+        $this->rollbackAfter(function () {
+            $item = $this->instance->findList(ORM::ALL)->all()->dump(true)[0];
+
+            $this->instance->sync([$item], ORM::ALL, []);
+
+            self::assertEquals([$item['id']], $this->instance->findColumn('id')->dump());
+        });
+    }
+
+    #[Test]
+    public function incrementOrCreateWithEmptyConditionsCreatesNothing(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubArticle::class);
+            $mapper->deleteBulk(ORM::ALL);
+
+            $mapper->incrementOrCreate('hits', [], initData: ['hits' => 10]);
+
+            self::assertSame(0, (int) $mapper->countColumn('id'));
+        });
+    }
+
     private function rollbackAfter(callable $callback): void
     {
         $platform = self::$db->getPlatform();

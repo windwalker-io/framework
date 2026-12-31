@@ -1530,6 +1530,9 @@ class EntityMapper implements EventAwareInterface
 
         $options = clone ORMOptions::wrap($options);
 
+        // Empty compare keys would match every row and delete nothing.
+        $compareKeys = $compareKeys ?: null;
+
         // All rows have no condition columns to compare, so compare by keys.
         if ($conditions === Atom::All) {
             $compareKeys ??= $this->getKeys() ?: throw new InvalidArgumentException(
