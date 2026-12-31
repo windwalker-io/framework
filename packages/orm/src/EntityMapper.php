@@ -1522,8 +1522,10 @@ class EntityMapper implements EventAwareInterface
             if ($keys) {
                 $delConditions = Arr::only($delItem, $keys);
             } else {
+                // Group the conditions so their OR clauses cannot escape the compare keys, and keep them
+                // as a separate entry so a compare key with the same name cannot overwrite them.
                 $delConditions = [
-                    ...($conditions instanceof \Closure ? [$conditions] : $conditions),
+                    static fn(Query $query) => Query::convertAllToWheres($query, $conditions),
                     ...Arr::only($delItem, $compareKeys),
                 ];
             }

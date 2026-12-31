@@ -779,6 +779,19 @@ class EntityMapperTest extends AbstractORMTestCase
         self::assertEquals([28], $this->getCommentIdsOfTarget(10));
     }
 
+    #[Test]
+    public function syncWithoutKeysGroupsOrConditions()
+    {
+        try {
+            self::$orm->mapper(StubKeylessComment::class)
+                ->sync([['user_id' => 2]], ['id = 35 OR id = 36 OR id = 34'], ['user_id']);
+        } catch (InvalidArgumentException) {
+            // Kept rows cannot be updated without keys, but the deletes have already run.
+        }
+
+        self::assertEquals([35, 36], $this->getCommentIdsOfTarget(12));
+    }
+
     protected function getCommentIdsOfTarget(int $targetId): array
     {
         return self::$orm->from(StubComment::class)
