@@ -106,6 +106,7 @@ class CurlTransport extends AbstractTransport implements CurlTransportInterface
                 CURLE_COULDNT_RESOLVE_PROXY,
                 CURLE_COULDNT_RESOLVE_HOST,
                 CURLE_COULDNT_CONNECT,
+                16, // CURLE_HTTP2 (not exposed by PHP)
                 CURLE_PARTIAL_FILE,
                 CURLE_OPERATION_TIMEOUTED,
                 CURLE_SSL_CONNECT_ERROR,
@@ -113,6 +114,7 @@ class CurlTransport extends AbstractTransport implements CurlTransportInterface
                 CURLE_GOT_NOTHING,
                 CURLE_SEND_ERROR,
                 CURLE_RECV_ERROR,
+                92, // CURLE_HTTP2_STREAM (not exposed by PHP)
             ],
             true,
         );

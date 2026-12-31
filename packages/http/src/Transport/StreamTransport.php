@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
+use RuntimeException;
 use Windwalker\Http\Exception\HttpNetworkException;
 use Windwalker\Http\Exception\HttpRequestException;
 use Windwalker\Http\File\HttpUploadFileInterface;
@@ -19,6 +20,7 @@ use Windwalker\Http\Response\HttpClientResponse;
 use Windwalker\Http\Stream\RequestBodyStream;
 use Windwalker\Http\Transport\Options\StreamOptions;
 use Windwalker\Http\Transport\Options\TransportOptions;
+use Windwalker\Stream\DecoratorStream;
 use Windwalker\Stream\Stream;
 use Windwalker\Utilities\Arr;
 
@@ -50,41 +52,78 @@ class StreamTransport extends AbstractTransport
     {
         $options = $this->mergeOptions($options);
 
-        $stream = $this->createStream($request, $options);
-
-        $dest = $options->writeStream ?? $options->targetFile;
-
-        if ($options->writeHandler) {
-            $content = '';
-            $destStream = $dest ? Stream::wrap($dest, READ_WRITE_RESET) : null;
-            $handler = $options->writeHandler;
-
-            try {
-                $this->readChunksWithLimit(
-                    $stream,
-                    static function (string $chunk) use ($handler, $destStream) {
-                        $destStream?->write($chunk);
-
-                        return $handler($chunk);
-                    },
-                    $options->maxResponseSize,
-                );
-            } finally {
-                $destStream?->close();
+        $stream = new class ($this->createStream($request, $options), $request) extends DecoratorStream {
+            public function __construct(StreamInterface $stream, private RequestInterface $request)
+            {
+                parent::__construct($stream);
             }
-        } elseif ($dest) {
-            $content = '';
-            $this->copyToWithLimit($stream, $dest, $options->maxResponseSize);
-        } else {
-            $content = $this->readContentsWithLimit($stream, $options->maxResponseSize);
-        }
 
-        $metadata = $stream->getMetadata();
+            public function read($length): string
+            {
+                return $this->readResponse(fn() => $this->stream->read($length));
+            }
 
-        $stream->close();
+            public function getContents(): string
+            {
+                return $this->readResponse(fn() => $this->stream->getContents());
+            }
 
-        if ($metadata['timed_out'] ?? false) {
-            throw new HttpNetworkException($request, 'Timed out while reading the response body.');
+            private function readResponse(callable $read): string
+            {
+                try {
+                    $content = $read();
+                } catch (RuntimeException $e) {
+                    if ($this->getMetadata('timed_out')) {
+                        throw new HttpNetworkException(
+                            $this->request,
+                            'Timed out while reading the response body.',
+                            0,
+                            $e,
+                        );
+                    }
+
+                    throw $e;
+                }
+
+                if ($this->getMetadata('timed_out')) {
+                    throw new HttpNetworkException($this->request, 'Timed out while reading the response body.');
+                }
+
+                return $content;
+            }
+        };
+
+        try {
+            $dest = $options->writeStream ?? $options->targetFile;
+
+            if ($options->writeHandler) {
+                $content = '';
+                $destStream = $dest ? Stream::wrap($dest, READ_WRITE_RESET) : null;
+                $handler = $options->writeHandler;
+
+                try {
+                    $this->readChunksWithLimit(
+                        $stream,
+                        static function (string $chunk) use ($handler, $destStream) {
+                            $destStream?->write($chunk);
+
+                            return $handler($chunk);
+                        },
+                        $options->maxResponseSize,
+                    );
+                } finally {
+                    $destStream?->close();
+                }
+            } elseif ($dest) {
+                $content = '';
+                $this->copyToWithLimit($stream, $dest, $options->maxResponseSize);
+            } else {
+                $content = $this->readContentsWithLimit($stream, $options->maxResponseSize);
+            }
+
+            $metadata = $stream->getMetadata();
+        } finally {
+            $stream->close();
         }
 
         if (isset($metadata['wrapper_data']['headers'])) {

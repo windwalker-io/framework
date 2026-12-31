@@ -100,12 +100,6 @@ trait ResponseStreamingTrait
      */
     protected function copyToWithLimit(StreamInterface $src, mixed $dest, ?int $maxBytes): void
     {
-        if ($maxBytes === null) {
-            StreamHelper::copyTo($src, $dest);
-
-            return;
-        }
-
         $destStream = Stream::wrap($dest, READ_WRITE_RESET);
 
         if ($src->isSeekable()) {
