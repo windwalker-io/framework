@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Windwalker\Edge\Cache;
 
 use RuntimeException;
-use Windwalker\Filesystem\Path;
 use Windwalker\Utilities\Cache\RuntimeCacheTrait;
 
 /**

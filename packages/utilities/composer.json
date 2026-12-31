@@ -24,7 +24,8 @@
     },
     "suggest": {
         "symfony/string": "Install to use inflector.",
-        "laravel/serializable-closure": "Install ^2.0 to support serializable Closure."
+        "laravel/serializable-closure": "Install ^2.0 to support serializable Closure.",
+        "windwalker/filesystem": "Install ^4.0 to use PathsAwareTrait."
     },
     "minimum-stability": "beta",
     "autoload": {
