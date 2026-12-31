@@ -807,6 +807,17 @@ class EntityMapperTest extends AbstractORMTestCase
             ->sync([], ['comment.user_id' => 2], ['target_id']);
     }
 
+    #[Test]
+    public function updateOneSkipsQueryWhenNothingToWrite()
+    {
+        $conditions = ['id' => 1, 'target_id' => 1, 'user_id' => 1];
+
+        $result = self::$orm->mapper(StubKeylessComment::class)
+            ->updateOne($conditions, array_keys($conditions));
+
+        self::assertNull($result);
+    }
+
     protected function getCommentIdsOfTarget(int $targetId): array
     {
         return self::$orm->from(StubComment::class)

@@ -638,7 +638,7 @@ class EntityMapper implements EventAwareInterface
                 ]
             );
 
-            if ($options->optimisticLock && $lockCallback && $result->countAffected() === 0) {
+            if ($options->optimisticLock && $lockCallback && $result?->countAffected() === 0) {
                 throw new OptimisticLockException(
                     'The updating item is changed by other process.',
                 );
