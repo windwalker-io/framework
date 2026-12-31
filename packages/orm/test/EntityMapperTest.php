@@ -851,6 +851,20 @@ class EntityMapperTest extends AbstractORMTestCase
         self::assertNull($result);
     }
 
+    #[Test]
+    public function updateOneWithOptimisticLockSkipsQueryWhenNothingToWrite()
+    {
+        $mapper = self::$orm->mapper(StubBookLockVersion::class);
+
+        $result = $mapper->updateOne(
+            $mapper->mustFindOne(7),
+            ['id', 'title', 'created', 'updated', 'version', 'hash'],
+            new ORMOptions(ignoreOldData: true)
+        );
+
+        self::assertNull($result);
+    }
+
     protected function getCommentIdsOfTarget(int $targetId): array
     {
         return self::$orm->from(StubComment::class)
