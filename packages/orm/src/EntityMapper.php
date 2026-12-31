@@ -533,6 +533,20 @@ class EntityMapper implements EventAwareInterface
         array|string|null $condFields = null,
         ORMOptions|int $options = new ORMOptions(),
     ): ?StatementInterface {
+        return $this->performUpdate($source, $condFields, $options);
+    }
+
+    /**
+     * @param  array|null     $oldData        The current row, it will be loaded by primary keys if not provided.
+     * @param  \Closure|null  $whereCallback  Add more restrictions to the UPDATE query.
+     */
+    protected function performUpdate(
+        array|object $source,
+        array|string|null $condFields,
+        ORMOptions|int $options,
+        ?array $oldData = null,
+        ?\Closure $whereCallback = null,
+    ): ?StatementInterface {
         if ($source === []) {
             return null;
         }
@@ -564,9 +578,9 @@ class EntityMapper implements EventAwareInterface
         $data = $this->extract($source);
 
         // Get old data
-        $oldData = null;
-
-        if (!$options->ignoreOldData && $this->getKeys() && !empty($data[$this->getMainKey()])) {
+        if ($oldData !== null) {
+            $data = array_merge($oldData, $data);
+        } elseif (!$options->ignoreOldData && $this->getKeys() && !empty($data[$this->getMainKey()])) {
             $oldData = $this->getDb()->select('*')
                 ->from($metadata->getTableName())
                 ->where($this->conditionsToWheres(Arr::only($data, $this->getKeys())))
@@ -634,7 +648,10 @@ class EntityMapper implements EventAwareInterface
                 $condFields,
                 [
                     'updateNulls' => $updateNulls,
-                    'lockCallback' => $lockCallback,
+                    'lockCallback' => static function (Query $query) use ($lockCallback, $whereCallback) {
+                        $whereCallback?->__invoke($query);
+                        $lockCallback?->__invoke($query);
+                    },
                 ]
             );
 
@@ -1522,18 +1539,47 @@ class EntityMapper implements EventAwareInterface
         [$delItems,] = $this->getDeleteDiff($arrayItems, $oldItems, $compareKeys);
         [$createItems, $keepItems] = $this->getCreateDiff($arrayItems, $oldItems, $compareKeys);
 
-        // Delete
         $keys = $this->getKeys();
 
+        // Group the conditions so their OR clauses cannot escape the other restrictions.
+        $scope = static fn(Query $query) => Query::convertAllToWheres($query, $conditions);
+        $oldRows = [];
+
+        // Without keys, rows are updated by conditions and compare keys, check them before changing anything.
+        if (!$keys) {
+            foreach ($keepItems as $k => $keepItem) {
+                $rows = $this->getDb()->select('*')
+                    ->from($metadata->getTableName())
+                    ->where([
+                        static fn(Query $query) => $query->where($scope),
+                        ...$this->getCompareValues($keepItem, $compareKeys),
+                    ])
+                    ->all();
+
+                if (count($rows) > 1) {
+                    throw new LogicException(
+                        sprintf(
+                            'sync() cannot update %s without keys, conditions and compare keys match %d rows.',
+                            $metadata->getClassName(),
+                            count($rows)
+                        )
+                    );
+                }
+
+                $oldRows[$k] = $rows->first()?->dump();
+            }
+        }
+
+        // Delete
         foreach ($delItems as $k => $delItem) {
             // Never delete by compare keys only, that may remove rows outside the conditions.
             if ($keys) {
                 $delConditions = Arr::only($delItem, $keys);
             } else {
-                // Group the conditions so their OR clauses cannot escape the compare keys, and keep them
-                // as a separate entry so a compare key with the same name cannot overwrite them.
+                // Keep the conditions as a separate entry so a compare key with the same name
+                // cannot overwrite them.
                 $delConditions = [
-                    static fn(Query $query) => Query::convertAllToWheres($query, $conditions),
+                    $scope,
                     ...Arr::only($delItem, $compareKeys),
                 ];
             }
@@ -1548,7 +1594,18 @@ class EntityMapper implements EventAwareInterface
 
         // Update
         foreach ($keepItems as $k => $keepItem) {
-            $this->updateOne($keepItem, null, $options);
+            if ($keys) {
+                $this->updateOne($keepItem, null, $options);
+            } elseif ($oldRow = $oldRows[$k]) {
+                $this->performUpdate(
+                    // Merge the old row, or the missing fields will be overridden by entity default values.
+                    array_merge($oldRow, $keepItem),
+                    $compareKeys,
+                    $options,
+                    $options->ignoreOldData ? null : $oldRow,
+                    static fn(Query $query) => $query->where($scope)
+                );
+            }
 
             $keepItems[$k] = $this->toEntity($keepItem);
         }
