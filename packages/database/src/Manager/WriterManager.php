@@ -502,13 +502,13 @@ class WriterManager
      *
      * @param  array{filterFields?: bool}  $options
      *
-     * @return  StatementInterface|null
-     *
-     * @throws  InvalidArgumentException  If conditions is empty array or NULL.
+     * @return  StatementInterface|null  NULL if there is no data, or conditions is empty array or NULL.
      */
     public function updateWhere(string $table, array $data, $conditions = [], array $options = []): ?StatementInterface
     {
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === [] || $conditions === null) {
+            return null;
+        }
 
         $options = array_merge(
             [
@@ -546,35 +546,25 @@ class WriterManager
      * delete
      *
      * @param  string          $table
-     * @param  array|RowScope  $conditions  Use `RowScope::ALL` to delete all rows.
+     * @param  array|RowScope  $conditions  Use `RowScope::ALL` to delete all rows,
+     *                                      empty array deletes nothing.
      *
      * @return  StatementInterface
-     *
-     * @throws  InvalidArgumentException  If conditions is empty array.
      */
     public function delete(string $table, array|RowScope $conditions = []): StatementInterface
     {
-        $this->assertConditionsNotEmpty($conditions);
-
         $query = $this->db->getQuery(true);
 
         // Conditions.
-        if ($conditions !== RowScope::ALL) {
+        if ($conditions === []) {
+            $query->whereRaw('1 = 0');
+        } elseif ($conditions !== RowScope::ALL) {
             $query = Query::convertAllToWheres($query, $conditions);
         }
 
         $query->delete($table);
 
         return $this->execute($query);
-    }
-
-    protected function assertConditionsNotEmpty(mixed $conditions): void
-    {
-        if ($conditions === [] || $conditions === null) {
-            throw new InvalidArgumentException(
-                'Empty conditions would affect all rows, use RowScope::ALL if this is intended.'
-            );
-        }
     }
 
     /**

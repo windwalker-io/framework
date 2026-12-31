@@ -762,7 +762,9 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
     ): ?StatementInterface {
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return null;
+        }
 
         $options = clone ORMOptions::wrap($options);
         $metadata = $this->getMetadata();
@@ -817,7 +819,9 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions = null,
         ORMOptions|int $options = new ORMOptions()
     ): array {
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return [];
+        }
 
         $options = clone ORMOptions::wrap($options);
 
@@ -1179,14 +1183,14 @@ class EntityMapper implements EventAwareInterface
             $conditions = Arr::only($this->extract($conditions), $this->getKeys());
         }
 
-        $this->assertConditionsNotEmpty($conditions);
-
+        $isEmpty = $conditions === [];
         $conditions = $this->conditionsToWheres($conditions);
 
         // Event
 
         $statement = $this->delete()
             ->where($conditions)
+            ->tapIf($isEmpty, static fn(Query $query) => $query->whereRaw('1 = 0'))
             ->execute();
 
         // Event
@@ -1254,7 +1258,9 @@ class EntityMapper implements EventAwareInterface
             }
         }
 
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return;
+        }
 
         $keys = $this->getKeys();
 
@@ -1349,7 +1355,9 @@ class EntityMapper implements EventAwareInterface
         mixed $conditions,
         ORMOptions|int $options = new ORMOptions()
     ): iterable {
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return [];
+        }
 
         $options = clone ORMOptions::wrap($options);
 
@@ -1499,7 +1507,9 @@ class EntityMapper implements EventAwareInterface
         ?array $compareKeys = null,
         ORMOptions|int $options = new ORMOptions()
     ): array {
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return [[], [], []];
+        }
 
         $options = clone ORMOptions::wrap($options);
 
@@ -1649,7 +1659,9 @@ class EntityMapper implements EventAwareInterface
             throw new InvalidArgumentException('Increment value should be positive number.');
         }
 
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return;
+        }
 
         $this->orm->transaction(
             function () use ($options, $num, $fields, $initData, $conditions) {
@@ -1688,7 +1700,9 @@ class EntityMapper implements EventAwareInterface
             throw new InvalidArgumentException('Increment value should be positive number.');
         }
 
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return;
+        }
 
         $this->orm->transaction(
             function () use ($options, $num, $fields, $initData, $conditions) {
@@ -1719,7 +1733,9 @@ class EntityMapper implements EventAwareInterface
 
         $fields = (array) $fields;
 
-        $this->assertConditionsNotEmpty($conditions);
+        if ($conditions === []) {
+            return;
+        }
 
         $this->getDb()->transaction(
             function () use ($num, $options, $fields, $conditions) {
@@ -1983,18 +1999,6 @@ class EntityMapper implements EventAwareInterface
     public function extractField(object|array $entity, string $field): mixed
     {
         return $this->getORM()->extractField($entity, $field);
-    }
-
-    /**
-     * Guard the methods which update or delete rows.
-     */
-    protected function assertConditionsNotEmpty(mixed $conditions): void
-    {
-        if ($conditions === []) {
-            throw new InvalidArgumentException(
-                'Empty conditions would affect all rows, use ORM::ALL if this is intended.'
-            );
-        }
     }
 
     /**

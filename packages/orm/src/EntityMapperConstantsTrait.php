@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace Windwalker\ORM;
 
+use Windwalker\Database\RowScope;
+
 trait EntityMapperConstantsTrait
 {
+    /**
+     * Conditions to affect all rows.
+     */
+    public const RowScope ALL = RowScope::ALL;
+
     /**
      * @deprecated  Use {@see ORMOptions} instead.
      */

@@ -345,19 +345,23 @@ abstract class AbstractWriterManagerTestCase extends AbstractDatabaseTestCase
     #[Test]
     #[TestWith([[]])]
     #[TestWith([null])]
-    public function updateWhereRejectsEmptyConditions(?array $conditions): void
+    public function updateWhereIgnoresEmptyConditions(?array $conditions): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->seed();
 
-        $this->writer->updateWhere('writer_items', ['state' => 9], $conditions);
+        self::assertNull($this->writer->updateWhere('writer_items', ['state' => 9], $conditions));
+        self::assertSame('1', (string) $this->row(1)['state']);
     }
 
     #[Test]
-    public function deleteRejectsEmptyConditions(): void
+    public function deleteIgnoresEmptyConditions(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->seed();
 
         $this->writer->delete('writer_items');
+
+        self::assertSame(0, $this->writer->countAffected());
+        self::assertSame(2, $this->countRows());
     }
 
     #[Test]

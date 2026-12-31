@@ -10,7 +10,7 @@ namespace Windwalker\Database;
 enum RowScope
 {
     /**
-     * Affect all rows. Pass it as conditions instead of an empty array, which is rejected.
+     * Affect all rows. Pass it as conditions instead of an empty array, which affects nothing.
      */
     case ALL;
 }

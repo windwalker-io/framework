@@ -1210,17 +1210,14 @@ class EntityMapperTest extends AbstractORMTestCase
      */
     #[Test]
     #[DataProvider('emptyConditionsProvider')]
-    public function writingWithEmptyConditionsIsRejected(\Closure $operation): void
+    public function writingWithEmptyConditionsDoesNothing(\Closure $operation): void
     {
         $this->rollbackAfter(function () use ($operation) {
-            $count = $this->instance->countColumn('id');
+            $rows = $this->instance->findList()->all()->dump(true);
 
-            try {
-                $operation($this->instance);
-                self::fail('Empty conditions should be rejected.');
-            } catch (InvalidArgumentException) {
-                self::assertSame($count, $this->instance->countColumn('id'));
-            }
+            $operation($this->instance);
+
+            self::assertEquals($rows, $this->instance->findList()->all()->dump(true));
         });
     }
 
@@ -1245,7 +1242,7 @@ class EntityMapperTest extends AbstractORMTestCase
         $this->rollbackAfter(function () {
             $count = $this->instance->countColumn('id');
 
-            $this->instance->updateBulk(['state' => 7], ORM::ALL);
+            $this->instance->updateBulk(['state' => 7], EntityMapper::ALL);
 
             self::assertSame($count, $this->instance->countColumn('id', ['state' => 7]));
 
