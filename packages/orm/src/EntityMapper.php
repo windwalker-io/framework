@@ -1558,37 +1558,54 @@ class EntityMapper implements EventAwareInterface
             }
         }
 
-        // Delete
-        foreach ($delItems as $k => $delItem) {
-            $this->deleteBatch($getWheres($delItem), $options);
+        $write = function () use ($keys, $getWheres, $options, $delItems, $createItems, $keepItems) {
+            // Delete
+            foreach ($delItems as $k => $delItem) {
+                $this->deleteBatch($getWheres($delItem), $options);
 
-            $delItems[$k] = $this->toEntity($delItem);
-        }
-
-        // Create
-        if ($keys) {
-            $createItems = $this->createMultiple($createItems, $options);
-        }
-
-        // Update
-        foreach ($keepItems as $k => $keepItem) {
-            if ($keys) {
-                $this->updateOne($keepItem, null, $options);
-            } else {
-                $this->updateByConditions($keepItem, $getWheres($keepItem), $options, $options->updateNulls);
+                $delItems[$k] = $this->toEntity($delItem);
             }
 
-            $keepItems[$k] = $this->toEntity($keepItem);
-        }
+            // Create
+            if ($keys) {
+                $createItems = $this->createMultiple($createItems, $options);
+            }
 
-        // Without keys, updates match by values, so they must not see the new rows.
-        if (!$keys) {
-            $createItems = $this->createMultiple($createItems, $options);
-        }
+            // Update
+            foreach ($keepItems as $k => $keepItem) {
+                if ($keys) {
+                    $this->updateOne($keepItem, null, $options);
+                } else {
+                    $statement = $this->updateByConditions(
+                        $keepItem,
+                        $getWheres($keepItem),
+                        $options,
+                        $options->updateNulls
+                    );
+
+                    // Rows can change after the check above, such as by events or other processes.
+                    if ($statement?->countAffected() > 1) {
+                        throw new InvalidArgumentException(
+                            'Compare keys match multiple rows and Entity has no keys when syncing data.'
+                        );
+                    }
+                }
+
+                $keepItems[$k] = $this->toEntity($keepItem);
+            }
+
+            // Without keys, updates match by values, so they must not see the new rows.
+            if (!$keys) {
+                $createItems = $this->createMultiple($createItems, $options);
+            }
+
+            return [$keepItems, $createItems, $delItems];
+        };
 
         // Event
 
-        return [$keepItems, $createItems, $delItems];
+        // Without keys, a wrong update is only found after it runs, so it must be able to roll back.
+        return $this->getDb()->transaction($write, enabled: !$keys);
     }
 
     protected function getDeleteDiff(iterable $items, array $oldItems, array $compareKeys): array
@@ -1664,14 +1681,20 @@ class EntityMapper implements EventAwareInterface
         }
 
         $prefix = $this->getMetadata()->getTableAlias() . '.';
+        $strip = static fn(string $column) => str_starts_with($column, $prefix)
+            ? substr($column, strlen($prefix))
+            : $column;
         $result = [];
 
+        // Use tuples, so that `alias.col` and `col` do not replace each other.
         foreach ($conditions as $key => $value) {
-            if (is_string($key) && str_starts_with($key, $prefix)) {
-                $key = substr($key, strlen($prefix));
+            if (!is_numeric($key)) {
+                $value = [$strip($key), '=', $value];
+            } elseif (is_array($value) && is_string($value[0] ?? null)) {
+                $value[0] = $strip($value[0]);
             }
 
-            $result[$key] = $value;
+            $result[] = $value;
         }
 
         return $result;

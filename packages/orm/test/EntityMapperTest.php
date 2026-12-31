@@ -14,6 +14,7 @@ use Windwalker\Database\Driver\StatementInterface;
 use Windwalker\ORM\Attributes\Watch;
 use Windwalker\ORM\EntityMapper;
 use Windwalker\ORM\Event\BeforeStoreEvent;
+use Windwalker\ORM\Event\BeforeUpdateWhereEvent;
 use Windwalker\ORM\Event\WatchEvent;
 use Windwalker\ORM\Exception\OptimisticLockException;
 use Windwalker\ORM\ORM;
@@ -945,6 +946,47 @@ class EntityMapperTest extends AbstractORMTestCase
                 self::fail('Compare keys that match multiple rows should be rejected.');
             } catch (InvalidArgumentException) {
                 self::assertEquals(6, $mapper->countColumn('type', $conditions));
+            }
+        });
+    }
+
+    #[Test]
+    public function syncKeepsBothAliasedAndPlainConditionsWithoutKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = self::$orm->mapper(StubSakuraRoseMap::class);
+            $others = $mapper->countColumn('rose_no') - 6;
+
+            $mapper->sync(
+                [],
+                [
+                    'sakura_no' => 'S00001',
+                    'sakura_rose_map.sakura_no' => ['S00001', 'S00002'],
+                ],
+                ['rose_no']
+            );
+
+            self::assertEquals($others, $mapper->countColumn('rose_no'));
+        });
+    }
+
+    #[Test]
+    public function syncRollsBackWhenUpdateAffectsMultipleRowsWithoutKeys(): void
+    {
+        $this->rollbackAfter(function () {
+            $mapper = new ORM(self::$db)->mapper(StubSakuraRoseMap::class);
+            $conditions = ['sakura_no' => 'S00001'];
+            $mapper->on(BeforeUpdateWhereEvent::class, function (BeforeUpdateWhereEvent $event) {
+                // Also matches the row of S00002.
+                $event->conditions = ['rose_no' => 'R00004'];
+            });
+
+            try {
+                $mapper->sync([['rose_no' => 'R00004', 'type' => 'west']], $conditions, ['rose_no']);
+                self::fail('An update that affects multiple rows should be rejected.');
+            } catch (InvalidArgumentException) {
+                self::assertEquals(6, $mapper->countColumn('rose_no', $conditions));
+                self::assertEquals('north', $mapper->findResult('type', ['sakura_no' => 'S00002', 'rose_no' => 'R00004']));
             }
         });
     }
