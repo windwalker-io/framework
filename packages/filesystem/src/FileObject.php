@@ -665,7 +665,8 @@ class FileObject extends SplFileInfo
      */
     public function deleteIfExists(bool $followLinks = true): bool
     {
-        if ($this->exists()) {
+        // exists() is false for a dangling link, but it still has to be removed.
+        if ($this->exists() || $this->isLink()) {
             return $this->delete($followLinks);
         }
 

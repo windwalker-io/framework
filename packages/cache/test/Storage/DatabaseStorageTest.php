@@ -332,6 +332,21 @@ class DatabaseStorageTest extends TestCase
         }
     }
 
+    public function testClearAndPruneAreSilentWhenTableMissing(): void
+    {
+        $storage = new DatabaseStorage($this->db, 'flower', 'missing_items', [], 0.0);
+
+        self::assertTrue($storage->clear());
+        self::assertSame(0, $storage->prune());
+
+        $pdo = new \PDO('sqlite::memory:');
+        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        $storage = new \Windwalker\Cache\Storage\PdoStorage($pdo, 'flower', 'missing_items', pruneProbability: 0.0);
+
+        self::assertTrue($storage->clear());
+        self::assertSame(0, $storage->prune());
+    }
+
     public function testHasAndRemoveAreSilentWhenTableMissing(): void
     {
         $dbFile = __DIR__ . '/../../tmp/' . bin2hex(random_bytes(8)) . '.sqlite';

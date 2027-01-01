@@ -94,9 +94,18 @@ class PdoStorage implements
             $this->qn($this->columns['group'])
         );
 
-        $stmt = $this->pdo->prepare($sql);
+        try {
+            $stmt = $this->pdo->prepare($sql);
 
-        return $stmt->execute([':grp' => $this->groupValue()]);
+            return $stmt->execute([':grp' => $this->groupValue()]);
+        } catch (PDOException $e) {
+            // A table which is not lazy created yet has nothing to clear.
+            if (!$this->autoCreateTable || !$this->isTableNotFoundException($e)) {
+                throw $e;
+            }
+
+            return true;
+        }
     }
 
     public function remove(string $key): bool
@@ -156,13 +165,21 @@ class PdoStorage implements
             $this->qn($this->columns['group'])
         );
 
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute(
-            [
-                ':now' => time(),
-                ':grp' => $this->groupValue(),
-            ]
-        );
+        try {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute(
+                [
+                    ':now' => time(),
+                    ':grp' => $this->groupValue(),
+                ]
+            );
+        } catch (PDOException $e) {
+            if (!$this->autoCreateTable || !$this->isTableNotFoundException($e)) {
+                throw $e;
+            }
+
+            return 0;
+        }
 
         return $stmt->rowCount();
     }

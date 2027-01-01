@@ -110,9 +110,16 @@ class DatabaseStorage implements
 
     public function clear(): bool
     {
-        $this->orm->delete($this->table)
-            ->where($this->groupField, $this->group)
-            ->execute();
+        try {
+            $this->orm->delete($this->table)
+                ->where($this->groupField, $this->group)
+                ->execute();
+        } catch (Throwable $e) {
+            // A table which is not lazy created yet has nothing to clear.
+            if (!$this->autoCreateTable || $this->tableExists()) {
+                throw $e;
+            }
+        }
 
         return true;
     }
@@ -200,7 +207,15 @@ class DatabaseStorage implements
 
     public function prune(): int
     {
-        return $this->runPruneStatement($this->group)->countAffected();
+        try {
+            return $this->runPruneStatement($this->group)->countAffected();
+        } catch (Throwable $e) {
+            if (!$this->autoCreateTable || $this->tableExists()) {
+                throw $e;
+            }
+
+            return 0;
+        }
     }
 
     public function pruneAll(): int
