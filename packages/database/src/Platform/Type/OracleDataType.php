@@ -48,7 +48,7 @@ class OracleDataType extends DataType
         self::NCLOB => [null, '', 'string'],
         self::NUMBER => ['10,2', 0, 'string'],
         self::NUMBER_INT => [null, 0, 'int'],
-        self::NUMBER_BIGINT => [null, 0, 'int'],
+        self::NUMBER_BIGINT => [null, 0, 'string'],
         self::NUMBER_SMALLINT => [null, 0, 'int'],
         self::NUMBER_TINYINT => [null, 0, 'int'],
         self::NUMBER_BOOL => [null, 0, 'bool'],
