@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Windwalker\Query\Test;
 
+use BcMath\Number;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionException;
@@ -975,6 +977,23 @@ SQL
             $expt,
             $this->instance->render(true)
         );
+    }
+
+    #[Test]
+    #[RequiresPhpExtension('bcmath')]
+    public function whereBindsBcMathNumberAsIntOrString(): void
+    {
+        $big = '123456789012345678901234567890';
+
+        $this->instance->select('*')
+            ->from('a')
+            ->where('foo', new Number('123'))
+            ->where('bar', 'in', [new Number($big), new Number('1.10')]);
+
+        $this->instance->render(false, $bounded);
+
+        self::assertSame([123, $big, '1.10'], array_column(array_values($bounded), 'value'));
+        self::assertSame(['int', 'string', 'string'], array_column(array_values($bounded), 'dataType'));
     }
 
     public static function whereProvider(): array

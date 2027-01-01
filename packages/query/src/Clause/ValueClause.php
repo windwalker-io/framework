@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Windwalker\Query\Clause;
 
+use BcMath\Number;
 use Windwalker\Query\Query;
+use Windwalker\Utilities\TypeCast;
 use Windwalker\Utilities\Wrapper\RawWrapper;
 
 use function Windwalker\unwrap_enum;
@@ -40,7 +42,14 @@ class ValueClause implements ClauseInterface
     public function __construct(mixed $value)
     {
         // $this->id = ++static::$serial;
-        $this->value = unwrap_enum($value);
+        $value = unwrap_enum($value);
+
+        // Keep the numeric string if int or float will lose the precision.
+        if ($value instanceof Number) {
+            $value = TypeCast::toNumberOrString($value->value);
+        }
+
+        $this->value = $value;
     }
 
     public function __toString(): string

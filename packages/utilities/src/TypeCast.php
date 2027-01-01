@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Windwalker\Utilities;
 
+use BcMath\Number;
 use Closure;
 use InvalidArgumentException;
 use JetBrains\PhpStorm\Pure;
@@ -232,6 +233,27 @@ abstract class TypeCast
     }
 
     /**
+     * Convert a string to int or float only if it can be converted back to the same string,
+     * otherwise returns the original string.
+     */
+    public static function toNumberOrString(string $value): int|float|string
+    {
+        $int = (int) $value;
+
+        if ((string) $int === $value) {
+            return $int;
+        }
+
+        $float = (float) $value;
+
+        if (is_finite($float) && (string) $float === $value) {
+            return $float;
+        }
+
+        return $value;
+    }
+
+    /**
      * forceString
      *
      * @param  mixed  $data  The data to convert.
@@ -311,6 +333,18 @@ abstract class TypeCast
     }
 
     /**
+     * BcMath\Number is an object, use its numeric string when converting to a scalar type.
+     */
+    private static function unwrapNumber(mixed $value, string $type): mixed
+    {
+        if ($value instanceof Number && !in_array(strtolower($type), ['array', 'object'], true)) {
+            return $value->value;
+        }
+
+        return $value;
+    }
+
+    /**
      * Try convert to another type or return NULL if unable to cast.
      *
      * @see    https://wiki.php.net/rfc/safe_cast
@@ -326,6 +360,8 @@ abstract class TypeCast
         if ($value instanceof \UnitEnum) {
             $value = static::extractEnum($value);
         }
+
+        $value = static::unwrapNumber($value, $type);
 
         switch (strtolower($type)) {
             case 'int':
@@ -433,6 +469,8 @@ abstract class TypeCast
      */
     public static function canSafeConvert(mixed $value, string $type): bool
     {
+        $value = static::unwrapNumber($value, $type);
+
         switch (strtolower($type)) {
             case 'int':
             case 'integer':

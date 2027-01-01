@@ -6,7 +6,9 @@ namespace Windwalker\Utilities\Test;
 
 use ArrayIterator;
 use ArrayObject;
+use BcMath\Number;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -949,6 +951,29 @@ class TypeCastTest extends TestCase
         self::assertSame(['a'], TypeCast::tryArray('a'));
         self::assertEquals((object) ['scalar' => 'a'], TypeCast::tryObject('a'));
         self::assertNull(TypeCast::tryInteger('abc', true));
+    }
+
+    #[Test]
+    #[RequiresPhpExtension('bcmath')]
+    public function tryConvertsBcMathNumberLikeNumericString(): void
+    {
+        self::assertSame(500, TypeCast::try(new Number('500'), 'int'));
+        self::assertSame(500, TypeCast::safeInteger(new Number('500')));
+        self::assertSame(1.5, TypeCast::try(new Number('1.5'), 'float'));
+        self::assertNull(TypeCast::safeInteger(new Number('1.5')));
+        self::assertNull(TypeCast::safeInteger(new Number('99999999999999999999')));
+        self::assertFalse(TypeCast::try(new Number('0'), 'bool'));
+    }
+
+    #[Test]
+    public function toNumberOrStringConvertsOnlyLosslessValues(): void
+    {
+        self::assertSame(-12, TypeCast::toNumberOrString('-12'));
+        self::assertSame(1.5, TypeCast::toNumberOrString('1.5'));
+
+        foreach (['1.10', '007', ' 5', 'abc', '', 'INF', '99999999999999999999', '0.1000000000000000000001'] as $value) {
+            self::assertSame($value, TypeCast::toNumberOrString($value));
+        }
     }
 
     #[Test]
