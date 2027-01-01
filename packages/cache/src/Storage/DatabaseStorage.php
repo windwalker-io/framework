@@ -134,7 +134,12 @@ class DatabaseStorage implements
 
             return true;
         } catch (Throwable) {
-            return false;
+            // A table which is not lazy created yet has nothing to remove.
+            try {
+                return $this->autoCreateTable && !$this->tableExists();
+            } catch (Throwable) {
+                return false;
+            }
         }
     }
 

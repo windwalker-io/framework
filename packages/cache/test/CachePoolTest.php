@@ -17,6 +17,7 @@ use Windwalker\Cache\Storage\ArrayStorage;
 use Windwalker\Cache\Storage\GroupedStorageInterface;
 use Windwalker\Cache\Storage\StorageInterface;
 use Windwalker\Cache\Storage\TouchableStorageInterface;
+use Windwalker\Cache\TaggedCachePool;
 use Windwalker\Promise\Promise;
 use Windwalker\Test\Traits\TestAccessorTrait;
 
@@ -946,7 +947,8 @@ class CachePoolTest extends TestCase
         $storageMock->expects($this->never())->method('updateExpiration');
         $storageMock->expects($this->exactly(2))
             ->method('remove')
-            ->with(self::callback(static fn(string $key) => $key === 'foo' || str_starts_with($key, '--ww_item_meta--')));
+            ->with(self::callback(static fn(string $key) => $key === 'foo' || str_starts_with($key, '--ww_item_meta--')))
+            ->willReturn(true);
 
         $this->instance = $this->instance->withStorage($storageMock);
 
@@ -1246,6 +1248,20 @@ class CachePoolTest extends TestCase
         self::assertSame('A', $pool->get('a'));
         self::assertSame('B', $pool->get('b'));
         self::assertSame('C', $pool->get('c'));
+    }
+
+    public function testClearAndDeleteReportStorageFailure(): void
+    {
+        $storage = $this->createStub(StorageInterface::class);
+        $storage->method('clear')->willReturn(false);
+        $storage->method('remove')->willReturn(false);
+
+        $pool = new CachePool($storage);
+
+        self::assertFalse($pool->clear());
+        self::assertFalse($pool->deleteItem('key'));
+        self::assertFalse($pool->deleteItems(['a', 'b']));
+        self::assertFalse(new TaggedCachePool(new ArrayStorage(), tagPool: $pool)->invalidateTags('tag'));
     }
 
     /** @see CachePool::fetchAsync — Promise::all() short-circuits on first rejection */

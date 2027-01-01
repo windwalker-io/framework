@@ -126,7 +126,10 @@ class FileStorage implements StorageInterface, PrunableStorageInterface, Grouped
         /* @var  RecursiveDirectoryIterator $file */
         foreach ($iterator as $file) {
             if ($file->isFile()) {
-                $results = unlink($file->getRealPath()) && $results;
+                $path = $file->getPathname();
+
+                // The file may be removed by another process, which is not a failure.
+                $results = (@unlink($path) || !file_exists($path)) && $results;
             }
         }
 
@@ -144,7 +147,7 @@ class FileStorage implements StorageInterface, PrunableStorageInterface, Grouped
             return true;
         }
 
-        return @unlink($filePath);
+        return @unlink($filePath) || !is_file($filePath);
     }
 
     /**

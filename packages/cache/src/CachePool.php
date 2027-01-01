@@ -145,9 +145,7 @@ class CachePool implements CachePoolInterface
     public function clear(): bool
     {
         try {
-            $this->storage->clear();
-
-            return true;
+            return $this->storage->clear();
         } catch (RuntimeException $e) {
             $this->logException(
                 'Clearing cache pool caused exception.',
@@ -164,10 +162,10 @@ class CachePool implements CachePoolInterface
     public function deleteItem(string $key): bool
     {
         try {
-            $this->storage->remove($key);
-            $this->storage->remove($this->itemMetadataKey($key));
+            $removed = $this->storage->remove($key);
+            $metadataRemoved = $this->storage->remove($this->itemMetadataKey($key));
 
-            return true;
+            return $removed && $metadataRemoved;
         } catch (RuntimeException $e) {
             $this->logException(
                 'Deleting cache item caused exception.',

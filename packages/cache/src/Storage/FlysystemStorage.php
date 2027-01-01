@@ -66,7 +66,6 @@ class FlysystemStorage extends FileStorage
      */
     public function clear(): bool
     {
-        $results = true;
         $prefix = $this->getGroupPrefixPath();
 
         foreach ($this->getDriver()->listContents('/', true) as $metadata) {
@@ -84,10 +83,11 @@ class FlysystemStorage extends FileStorage
                 continue;
             }
 
-            $results = $this->getDriver()->delete($path) && $results;
+            // Flysystem returns nothing and throws an exception on failure.
+            $this->getDriver()->delete($path);
         }
 
-        return $results;
+        return true;
     }
 
     public function prune(): int

@@ -110,12 +110,14 @@ class TaggedCachePool extends CachePool implements TaggedCachePoolInterface
 
     public function invalidateTags(string ...$tags): bool
     {
+        $results = true;
+
         foreach ($tags as $tag) {
             unset($this->knownTagVersions[$tag]);
-            $this->tagPool->deleteItem($this->tagVersionKey($tag));
+            $results = $this->tagPool->deleteItem($this->tagVersionKey($tag)) && $results;
         }
 
-        return true;
+        return $results;
     }
 
     public function isItemValid(CacheItemInterface $item): bool

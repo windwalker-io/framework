@@ -126,6 +126,9 @@ class PdoStorage implements
                     ':grp' => $this->groupValue(),
                 ]
             );
+        } catch (PDOException $e) {
+            // A table which is not lazy created yet has nothing to remove.
+            return $this->autoCreateTable && $this->isTableNotFoundException($e);
         } catch (Throwable) {
             return false;
         }

@@ -345,6 +345,7 @@ class DatabaseStorageTest extends TestCase
 
         self::assertTrue($storage->clear());
         self::assertSame(0, $storage->prune());
+        self::assertTrue($storage->remove('hello'));
     }
 
     public function testHasAndRemoveAreSilentWhenTableMissing(): void
@@ -363,7 +364,10 @@ class DatabaseStorageTest extends TestCase
             $storage = new DatabaseStorage($db, 'flower', 'missing_items', [], 0.0);
 
             self::assertFalse($storage->has('hello'));
-            self::assertFalse($storage->remove('hello'));
+            self::assertTrue($storage->remove('hello'));
+            self::assertFalse(
+                new DatabaseStorage($db, 'flower', 'missing_items', [], 0.0, false)->remove('hello')
+            );
         } finally {
             $db?->disconnect();
             @unlink($dbFile);

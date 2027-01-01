@@ -81,7 +81,12 @@ class MemcachedStorage implements StorageInterface, MultiGetStorageInterface
 
         $this->driver->delete($key);
 
-        return $this->driver->getResultCode() === Memcached::RES_SUCCESS;
+        // Removing a missing key is not a failure.
+        return in_array(
+            $this->driver->getResultCode(),
+            [Memcached::RES_SUCCESS, Memcached::RES_NOTFOUND],
+            true
+        );
     }
 
     /**

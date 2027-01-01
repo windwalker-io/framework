@@ -487,7 +487,10 @@ class PdoStorageTest extends TestCase
             $storage = new PdoStorage($pdo, 'flower', 'missing_items', pruneProbability: 0.0);
 
             self::assertFalse($storage->has('hello'));
-            self::assertFalse($storage->remove('hello'));
+            self::assertTrue($storage->remove('hello'));
+            self::assertFalse(
+                new PdoStorage($pdo, 'flower', 'missing_items', autoCreateTable: false)->remove('hello')
+            );
         } finally {
             $pdo = null;
             @unlink($dbFile);

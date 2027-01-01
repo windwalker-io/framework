@@ -72,15 +72,17 @@ class RedisStorage implements
         if ($this->group !== '') {
             $keys = $this->driver->keys($this->group . ':*');
 
-            if (!is_array($keys) || $keys === []) {
-                return true;
+            if (!is_array($keys)) {
+                return false;
             }
+
+            $results = true;
 
             foreach ($keys as $key) {
-                $this->driver->del($key);
+                $results = $this->driver->del($key) !== false && $results;
             }
 
-            return true;
+            return $results;
         }
 
         return $this->driver->flushall();
@@ -93,9 +95,7 @@ class RedisStorage implements
     {
         $this->connect();
 
-        $this->driver->del($this->normalizeKey($key));
-
-        return true;
+        return $this->driver->del($this->normalizeKey($key)) !== false;
     }
 
     /**
