@@ -30,7 +30,8 @@ class RedisStorageUnitTest extends TestCase
             ->willReturn(['users:one']);
         $redis->expects($this->once())
             ->method('del')
-            ->with('users:one');
+            ->with('users:one')
+            ->willReturn(1);
 
         self::assertTrue(new RedisStorage($redis, 'users')->clear());
     }
