@@ -36,7 +36,7 @@ class SQLServerDataType extends DataType
      */
     public static array $typeDefinitions = [
         self::INTEGER => [null, 0, 'int'],
-        self::BIGINT => [null, 0, 'int'],
+        self::BIGINT => [null, 0, 'string'],
         self::SMALLINT => [null, 0, 'int'],
         self::TINYINT => [null, 0, 'int'],
         self::FLOAT => [24, 0, 'float'],

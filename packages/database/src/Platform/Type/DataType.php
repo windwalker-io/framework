@@ -103,7 +103,7 @@ class DataType
         self::BIT => [1, 0, 'int'],
         self::BIT_VARYING => [1, 0, 'int'],
 
-        self::BIGINT => [null, 0, 'int'],
+        self::BIGINT => [null, 0, 'string'],
         self::INTEGER => [null, 0, 'int'],
         self::SMALLINT => [null, 0, 'int'],
         self::TINYINT => [null, 0, 'int'],

@@ -10,6 +10,7 @@ use Windwalker\Database\Platform\Type\DataType;
 use Windwalker\Database\Platform\Type\MySQLDataType;
 use Windwalker\Database\Platform\Type\OracleDataType;
 use Windwalker\Database\Platform\Type\PostgreSQLDataType;
+use Windwalker\Database\Platform\Type\SQLiteDataType;
 use Windwalker\Database\Platform\Type\SQLServerDataType;
 use Windwalker\Database\Schema\Ddl\Column;
 
@@ -21,6 +22,27 @@ class DataTypeTest extends TestCase
         $column = new Column('c', DataType::INTEGER);
 
         self::assertSame(5, DataType::castForSave('5', $column));
+    }
+
+    #[Test]
+    public function bigintCastsToStringOnEveryPlatform(): void
+    {
+        $platforms = [
+            DataType::class,
+            MySQLDataType::class,
+            PostgreSQLDataType::class,
+            SQLiteDataType::class,
+            SQLServerDataType::class,
+            OracleDataType::class,
+        ];
+        $column = new Column('c', DataType::BIGINT);
+
+        foreach ($platforms as $platform) {
+            self::assertSame('9223372036854775807', $platform::castForSave('9223372036854775807', $column), $platform);
+            self::assertSame('5', $platform::castForSave(5, $column), $platform);
+        }
+
+        self::assertSame('string', OracleDataType::getPhpType(OracleDataType::NUMBER_BIGINT));
     }
 
     #[Test]
